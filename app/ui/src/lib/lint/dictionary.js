@@ -92,8 +92,9 @@ export function parseConf(text) {
 // we allow suffixes but require a boundary before), Japanese uses substring match.
 export function hasKeyword(text, kw) {
     if (!text || !kw) return false;
-    const t = String(text).toLowerCase();
-    const k = kw.toLowerCase();
+    // NFC: some plan text arrives decomposed (e.g. ド as ト + ゛), which breaks substring matches.
+    const t = String(text).normalize('NFC').toLowerCase();
+    const k = String(kw).normalize('NFC').toLowerCase();
     if (/^[\x20-\x7e]+$/.test(k)) {
         const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return new RegExp(`(^|[^a-z0-9])${esc}`).test(t);
