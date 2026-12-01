@@ -98,7 +98,7 @@ layout_items = [
 definition = {
     "title": "マネージャー：進捗・滞留",
     "description": "RP Companion – SOC マネージャー向けの進捗・滞留・担当者別の状況",
-    "inputs": {"input_tr": {"type": "input.timerange", "title": "期間（履歴の範囲）", "options": {"token": "tr", "defaultValue": "-90d@d,now"}}},
+    "inputs": {"input_tr": {"type": "input.timerange", "title": "期間（この期間に更新があった Investigation が対象）", "options": {"token": "tr", "defaultValue": "-1y@d,now"}}},
     "dataSources": ds,
     "visualizations": viz,
     "layout": {

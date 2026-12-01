@@ -8,10 +8,10 @@
   "inputs": {
     "input_tr": {
       "type": "input.timerange",
-      "title": "期間（履歴の範囲）",
+      "title": "期間（この期間に更新があった Investigation が対象）",
       "options": {
         "token": "tr",
-        "defaultValue": "-90d@d,now"
+        "defaultValue": "-1y@d,now"
       }
     }
   },

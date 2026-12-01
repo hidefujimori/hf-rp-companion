@@ -148,6 +148,7 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
     const innerRef = useRef(null);
     const nodeRefs = useRef({});
     const branchRefs = useRef({});
+    const laneRefs = useRef({});
     const [edges, setEdges] = useState([]);
     const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -169,8 +170,11 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
         const taskById = Object.fromEntries(plan.tasks.map((t) => [t.id, t]));
         // sequential connectors: column to column inside a lane, and lane end to next lane start
         let prevCol = null;
+        let prevLane = null;
         plan.phases.forEach((ph) => {
             flowColumns(ph.tasks).forEach((col) => {
+                const crossing = prevLane && prevLane !== ph.id;
+                const laneEl = crossing && laneRefs.current[prevLane];
                 if (prevCol) {
                     const from = prevCol.tasks.map((t) => B[t.id]).filter(Boolean);
                     const to = col.tasks.map((t) => B[t.id]).filter(Boolean);
@@ -178,10 +182,12 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                         const a = { x: Math.max(...from.map((x) => x.r)), y: (Math.min(...from.map((x) => x.t)) + Math.max(...from.map((x) => x.b))) / 2 };
                         const b = { x: Math.min(...to.map((x) => x.l)), y: (Math.min(...to.map((x) => x.t)) + Math.max(...to.map((x) => x.b))) / 2 };
                         const done = prevCol.tasks.every((t) => t.status === DONE) && col.tasks.some((t) => t.status !== 'Pending');
-                        out.push({ kind: 'seq', a, b, color: done && showStatus ? BLUE : GREY, dashed: !!(prevCol.group || col.group) });
+                        const laneY = laneEl ? box(laneEl).b : null;
+                        out.push({ kind: laneY != null ? 'wrap' : 'seq', a, b, laneY, color: done && showStatus ? BLUE : GREY, dashed: !!(prevCol.group || col.group) });
                     }
                 }
                 prevCol = col;
+                prevLane = ph.id;
             });
         });
         // explicit dependencies
@@ -221,10 +227,12 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
     const path = (e) => {
         const { a, b } = e;
         if (e.kind === 'seq' && Math.abs(a.y - b.y) < 2) return `M${a.x},${a.y} L${b.x},${b.y}`;
-        if (e.kind === 'seq' && b.x < a.x) {
-            // wrap to the next lane: go right, down, back left
-            const midY = a.y + (b.y - a.y) / 2;
-            return `M${a.x},${a.y} C${a.x + 30},${a.y} ${a.x + 30},${midY} ${a.x},${midY} L${b.x - 20},${midY} C${b.x - 40},${midY} ${b.x - 40},${b.y} ${b.x},${b.y}`;
+        if (e.kind === 'wrap') {
+            // to the next lane: right, down to the lane boundary, back left along it, down, right into the task
+            const y = e.laneY;
+            const x1 = a.x + 16;
+            const x2 = b.x - 14;
+            return `M${a.x},${a.y} H${x1} V${y} H${x2} V${b.y} H${b.x}`;
         }
         const dx = Math.max(30, Math.abs(b.x - a.x) / 2);
         if (e.kind === 'dep') return `M${a.x},${a.y} C${a.x},${a.y + 40} ${b.x},${b.y - 40} ${b.x},${b.y}`;
@@ -235,7 +243,7 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
         <Wrap>
             <Inner ref={innerRef}>
                 {plan.phases.map((ph) => (
-                    <Lane key={ph.id} current={showStatus && ph.id === plan.currentPhaseId}>
+                    <Lane key={ph.id} ref={(el) => (laneRefs.current[ph.id] = el)} current={showStatus && ph.id === plan.currentPhaseId}>
                         <LaneHead>
                             {ph.name}
                             <Small>
