@@ -19,10 +19,14 @@ Splunk Enterprise Security（ES 8.6 以降）の Response Plan を、アナリ�
   完了条件、順序、複合タスク、ロール、SOAR アクション、関連サーチ、目安時間）。品質スコア（A〜D）と
   修正案の差分レビュー（採用・編集して採用・却下）。メタデータの修正案は App の KV に保存。辞書は
   `rpc_lint_dictionary.conf` で調整可能
+- **全体フロー図**：フェーズごとのレーンに、並行・条件・待ち・分岐・前提タスクと対応状況を表示し、
+  リンターの指摘をタスクに重ねて表示（ワークスペースからオーバーレイで、RP リンターからテンプレート単位で）
+- **マネージャー画面**（Dashboard Studio）：対応中の Investigation、RP の適用状況、完了・滞留タスク、
+  Investigation ごとの進捗、担当者別の状況、RP の品質。Mission Control の履歴（`mc_history`）から集計
 - **設定／診断**：ES・AI Toolkit・Cloud Connect・SOAR ペアリング・Second Opinion Triage の検出と、
   ログイン中ユーザーの権限チェック
 
-今後：全体フロー図、SOC マネージャー画面、AI Toolkit の `| ai` による AI 支援、
+今後：AI Toolkit の `| ai` による AI 支援、
 SOAR 連携。
 
 ## 必要な環境

@@ -111,7 +111,7 @@ export default function Detail({ plan, finding, decision, canDecide, onDecide, p
                         {hasMeta && !editing && <Button appearance="secondary" label="編集して採用" onClick={() => setEditing(true)} />}
                         {editing && <Button appearance="primary" label="編集内容で採用" onClick={() => decide('edited')} />}
                         <Button appearance="secondary" label="却下" onClick={() => decide('rejected')} />
-                        <Button appearance="subtle" label="フロー図で確認（案B・次期）" disabled />
+                        <Button appearance="subtle" label="フロー図で確認" to={`flow?plan=${encodeURIComponent(plan.id)}`} />
                     </div>
                 ) : (
                     <div style={{ marginTop: 10 }}>

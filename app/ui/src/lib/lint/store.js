@@ -99,7 +99,21 @@ export async function savePlanPurpose(plan, purpose) {
 }
 
 export async function savePlanScore(plan, score, existing) {
-    const rec = { ...(existing || {}), template_id: plan.template_id, lint_score: score.score, lint_grade: score.grade, lint_run_at: Math.floor(Date.now() / 1000) };
+    const taskCount = (plan.phases || []).reduce((n, ph) => n + (ph.tasks || []).length, 0);
+    const rec = {
+        ...(existing || {}),
+        template_id: plan.template_id,
+        plan_id: plan.id,
+        plan_name: plan.name,
+        template_status: plan.template_status,
+        task_count: taskCount,
+        lint_score: score.score,
+        lint_grade: score.grade,
+        lint_high: score.count.high,
+        lint_medium: score.count.medium,
+        lint_low: score.count.low,
+        lint_run_at: Math.floor(Date.now() / 1000),
+    };
     delete rec._user;
     await kvUpsert('rpc_plan_meta', plan.template_id, rec);
     return rec;

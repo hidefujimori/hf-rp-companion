@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import layout from '@splunk/react-page';
 import styled from 'styled-components';
+import { variables } from '@splunk/themes';
 import Heading from '@splunk/react-ui/Heading';
 import Message from '@splunk/react-ui/Message';
 import Text from '@splunk/react-ui/Text';
@@ -23,9 +24,19 @@ import {
 import StatusPane from './StatusPane';
 import WorkPane from './WorkPane';
 import { Chip, Muted, ProgressBar } from './ui';
+import FlowPanel from '../../components/FlowPanel';
 
 const POLL_MS = 30000;
 const RP_ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_rp_admin', 'rpc_admin'];
+
+const Overlay = styled.div`
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    overflow: auto;
+    padding: 16px 20px 40px;
+    background: ${variables.backgroundColorPage};
+`;
 
 const Page = styled.div`
     padding: 12px 20px 48px;
@@ -144,6 +155,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [selectedPhaseId, setSelectedPhaseId] = useState(undefined);
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const [updatedAt, setUpdatedAt] = useState(null);
+    const [flowOpen, setFlowOpen] = useState(false);
     const tiers = useTierChips();
     const templateRef = useRef(null);
 
@@ -254,6 +266,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 <>
                     <div style={{ marginTop: 12 }}>
                         <StatusPane
+                            onOpenFlow={() => setFlowOpen(true)}
                             inv={inv}
                             plan={plan}
                             planMeta={planMeta}
@@ -282,6 +295,27 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         onPrefs={onPrefs}
                     />
                 </>
+            )}
+            {flowOpen && plan && (
+                <Overlay role="dialog" aria-label="全体フロー図" onKeyDown={(e) => e.key === 'Escape' && setFlowOpen(false)}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+                        <Button appearance="primary" label="← ワークスペースに戻る" onClick={() => setFlowOpen(false)} />
+                        <Heading level={2} style={{ margin: 0 }}>
+                            全体フロー図：{plan.rp.name}
+                        </Heading>
+                        <Muted>
+                            {inv.investigation_id} · {plan.done}/{plan.total} 完了 · タスクをクリックすると詳細、ワークスペースに戻ると選択したタスクが Next Action 欄に表示されます
+                        </Muted>
+                        <span style={{ flex: 1 }} />
+                        <Button
+                            appearance="subtle"
+                            label="別ページで開く"
+                            to={`flow?investigation=${encodeURIComponent(inv.investigation_id || inv.investigation_guid)}&rp=${rpIndex}`}
+                            openInNewContext
+                        />
+                    </div>
+                    <FlowPanel plan={plan} metaByTask={meta} statusMode initialTaskId={task && task.id} onSelectTask={setSelectedTaskId} />
+                </Overlay>
             )}
         </div>
     );

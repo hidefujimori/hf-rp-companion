@@ -1,0 +1,383 @@
+<dashboard version="2">
+  <label>マネージャー</label>
+  <description>進捗・滞留・担当者別の状況</description>
+  <definition><![CDATA[
+{
+  "title": "マネージャー：進捗・滞留",
+  "description": "RP Companion – SOC マネージャー向けの進捗・滞留・担当者別の状況",
+  "inputs": {
+    "input_tr": {
+      "type": "input.timerange",
+      "title": "期間（履歴の範囲）",
+      "options": {
+        "token": "tr",
+        "defaultValue": "-90d@d,now"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_inv": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations` | where is_closed=0",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_tasks": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_task_state(2)`",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_kpi_open": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| stats count"
+      }
+    },
+    "ds_kpi_rp": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| where rp_count>0 | stats count"
+      }
+    },
+    "ds_kpi_norp": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| where rp_count=0 | stats count"
+      }
+    },
+    "ds_kpi_done": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where status=\"Ended\" | stats count"
+      }
+    },
+    "ds_kpi_stalled": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where stalled=1 | stats count"
+      }
+    },
+    "ds_kpi_avg": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where status=\"Ended\" | stats avg(total_time_taken) as avg | eval avg=round(coalesce(avg,0)/60, 1)"
+      }
+    },
+    "ds_progress": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations`\n| where is_closed=0\n| join type=left max=1 investigation_guid [ search `rpc_task_state(2)` | stats sum(eval(if(status=\"Ended\",1,0))) as done sum(eval(if(status=\"Started\",1,0))) as active sum(stalled) as stalled by investigation_guid ]\n| eval rp_plan_id=mvindex(rp_plan_id, 0)\n| lookup rpc_plan_meta_lookup plan_id as rp_plan_id OUTPUT plan_name task_count lint_grade\n| fillnull value=0 done active stalled\n| eval progress=if(rp_count>0 AND task_count>0, round(done/task_count*100, 0).\"%\", \"—\"), rp=if(rp_count>0, coalesce(plan_name, \"（不明）\"), \"未適用\"), tasks=if(rp_count>0, done.\"/\".coalesce(task_count, \"?\"), \"—\"), urgency_rank=case(urgency=\"critical\",1,urgency=\"high\",2,urgency=\"medium\",3,urgency=\"low\",4,true(),5), updated=strftime(updated, \"%m/%d %H:%M\")\n| sort urgency_rank, - stalled, investigation_id\n| table investigation_id name owner urgency status_name rp lint_grade tasks progress active stalled updated\n| rename investigation_id as ID, name as 名前, owner as 担当, urgency as Urgency, status_name as 状態, rp as \"Response Plan\", lint_grade as \"RP 品質\", tasks as \"完了/全体\", progress as 進捗, active as 対応中, stalled as 滞留, updated as 更新",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_stalled": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_task_state(2)`\n| where stalled=1\n| eval 経過=elapsed_min.\" 分\", 目安=est_minutes.\" 分\"\n| sort - elapsed_min\n| table investigation_id task_name owner 経過 目安\n| rename investigation_id as ID, task_name as タスク, owner as 担当",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_owner": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations`\n| where is_closed=0\n| stats count as inv_count sum(eval(if(urgency=\"critical\" OR urgency=\"high\", 1, 0))) as inv_high sum(eval(if(rp_count=0, 1, 0))) as inv_no_rp by owner\n| append [ search `rpc_task_state(2)` | where isnotnull(owner) AND owner!=\"\" | stats count as assigned sum(eval(if(status=\"Ended\", 1, 0))) as closed sum(eval(if(status=\"Started\", 1, 0))) as active sum(stalled) as stalled avg(eval(if(status=\"Ended\", total_time_taken, null()))) as avg_sec by owner ]\n| stats max(*) as * by owner\n| fillnull value=0 inv_count inv_high inv_no_rp assigned closed active stalled\n| eval close_rate=if(assigned>0, round(closed/assigned*100, 0).\"%\", \"—\"), avg_min=if(isnotnull(avg_sec), round(avg_sec/60, 1), \"—\")\n| sort - stalled, - inv_count\n| table owner inv_count inv_high inv_no_rp assigned closed close_rate active stalled avg_min\n| rename owner as 担当者, inv_count as \"担当 Investigation\", inv_high as \"うち High 以上\", inv_no_rp as \"うち RP 未適用\", assigned as 割当タスク, closed as 完了, close_rate as クローズ率, active as 対応中, stalled as 滞留, avg_min as \"平均所要（分）\"",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_quality": {
+      "type": "ds.search",
+      "options": {
+        "query": "| inputlookup rpc_plan_meta_lookup\n| where isnotnull(lint_grade)\n| eval checked=strftime(lint_run_at, \"%m/%d %H:%M\")\n| sort lint_score\n| table plan_name template_status lint_grade lint_score lint_high lint_medium lint_low task_count checked\n| rename plan_name as \"Response Plan\", template_status as 状態, lint_grade as 評価, lint_score as 点, lint_high as 高, lint_medium as 中, lint_low as 低, task_count as タスク数, checked as 判定日時"
+      }
+    }
+  },
+  "visualizations": {
+    "v_title": {
+      "type": "splunk.markdown",
+      "options": {
+        "markdown": "**Response Plan の進捗と滞留**　Mission Control の履歴（`mc_history`）から集計しています。行をクリックするとワークスペースを開きます。滞留＝目安時間 × 2 を超えて対応中のタスク（目安時間は RP Companion のメタデータ）。"
+      }
+    },
+    "v_open": {
+      "type": "splunk.singlevalue",
+      "title": "対応中の Investigation",
+      "dataSources": {
+        "primary": "ds_kpi_open"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_rp": {
+      "type": "splunk.singlevalue",
+      "title": "RP 適用済み",
+      "dataSources": {
+        "primary": "ds_kpi_rp"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_norp": {
+      "type": "splunk.singlevalue",
+      "title": "RP 未適用（要対応）",
+      "dataSources": {
+        "primary": "ds_kpi_norp"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "majorColor": "#b26b00"
+      }
+    },
+    "v_done": {
+      "type": "splunk.singlevalue",
+      "title": "完了タスク",
+      "dataSources": {
+        "primary": "ds_kpi_done"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_stalled": {
+      "type": "splunk.singlevalue",
+      "title": "滞留タスク",
+      "dataSources": {
+        "primary": "ds_kpi_stalled"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "majorColor": "#c62828"
+      }
+    },
+    "v_avg": {
+      "type": "splunk.singlevalue",
+      "title": "平均タスク所要",
+      "dataSources": {
+        "primary": "ds_kpi_avg"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "unit": "分"
+      }
+    },
+    "v_progress": {
+      "type": "splunk.table",
+      "title": "Investigation ごとの進捗",
+      "dataSources": {
+        "primary": "ds_progress"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "未完了の Investigation（Urgency 順）",
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/workspace?investigation=$row.ID.value$",
+            "newTab": false
+          }
+        }
+      ]
+    },
+    "v_owner": {
+      "type": "splunk.table",
+      "title": "担当者別の状況",
+      "dataSources": {
+        "primary": "ds_owner"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "割当タスク＝ES でタスクを開始した人（owner）。クローズ率＝完了 ÷ 割当"
+    },
+    "v_stalled_tbl": {
+      "type": "splunk.table",
+      "title": "滞留タスク",
+      "dataSources": {
+        "primary": "ds_stalled"
+      },
+      "options": {
+        "count": 20
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/workspace?investigation=$row.ID.value$",
+            "newTab": false
+          }
+        }
+      ]
+    },
+    "v_quality": {
+      "type": "splunk.table",
+      "title": "RP の品質（RP リンター）",
+      "dataSources": {
+        "primary": "ds_quality"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "RP 管理者が RP リンターを開いたときの判定結果",
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/linter",
+            "newTab": false
+          }
+        }
+      ]
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "globalInputs": [
+      "input_tr"
+    ],
+    "options": {
+      "width": 1440
+    },
+    "structure": [
+      {
+        "item": "v_title",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 50
+        }
+      },
+      {
+        "item": "v_open",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_rp",
+        "type": "block",
+        "position": {
+          "x": 240,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_norp",
+        "type": "block",
+        "position": {
+          "x": 480,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_done",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_stalled",
+        "type": "block",
+        "position": {
+          "x": 960,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_avg",
+        "type": "block",
+        "position": {
+          "x": 1200,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_progress",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 160,
+          "w": 1440,
+          "h": 340
+        }
+      },
+      {
+        "item": "v_owner",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 500,
+          "w": 900,
+          "h": 300
+        }
+      },
+      {
+        "item": "v_stalled_tbl",
+        "type": "block",
+        "position": {
+          "x": 900,
+          "y": 500,
+          "w": 540,
+          "h": 300
+        }
+      },
+      {
+        "item": "v_quality",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 800,
+          "w": 1440,
+          "h": 320
+        }
+      }
+    ]
+  }
+}
+  ]]></definition>
+  <meta type="hiddenElements"><![CDATA[{"hideEdit": false, "hideOpenInSearch": false, "hideExport": false}]]></meta>
+</dashboard>

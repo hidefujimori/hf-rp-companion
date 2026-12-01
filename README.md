@@ -24,10 +24,16 @@ screen, and recording what was done is structured and quick.
   score (A-D), and a diff review to accept, edit or reject each proposal. Accepted
   metadata proposals are stored in the app's KV store; the dictionary is configurable in
   `rpc_lint_dictionary.conf`
+- **Full flow view**: every phase as a swimlane, parallel groups, conditions, waits,
+  branches and dependencies, live task status, and linter findings overlaid on the tasks
+  (from the workspace as an overlay, or for a plan template from the linter)
+- **Manager dashboard** (Dashboard Studio): open investigations, plans applied or not,
+  completed and stalled tasks, per-investigation progress, per-analyst status and plan
+  quality, built from Mission Control history (`mc_history`)
 - **Settings / diagnostics**: detects ES, AI Toolkit, Cloud Connect, SOAR pairing and
   Second Opinion Triage, and checks the current user's permissions
 
-Planned: full flow view, SOC manager dashboard, AI assistance
+Planned: AI assistance
 through the AI Toolkit `| ai` command, and SOAR-backed actions.
 
 ## Requirements

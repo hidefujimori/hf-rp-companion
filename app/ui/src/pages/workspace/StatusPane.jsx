@@ -245,7 +245,7 @@ function originLabel(o) {
     return [o.name, o.version && `v${o.version}`].filter(Boolean).join(' ') || '—';
 }
 
-export default function StatusPane({ inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask }) {
+export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask }) {
     const sec = prefs.sections;
     const toggle = (k) => onPrefs({ ...prefs, sections: { ...sec, [k]: !sec[k] } });
     const rp = plan.rp;
@@ -330,7 +330,7 @@ export default function StatusPane({ inv, plan, planMeta, history, prefs, onPref
                 open={sec.phase}
                 onToggle={() => toggle('phase')}
                 summary={curPhase ? `現在：${curPhase.name}（${curPhase.done}/${curPhase.total}）` : ''}
-                right={<Button appearance="subtle" label="全体フロー図（ステップ 5）" disabled />}
+                right={<Button appearance="subtle" label="全体フロー図を開く" onClick={onOpenFlow} />}
             >
                 <PhaseRow ref={rowRef} onScroll={measureJoin}>
                     {plan.phases.map((ph) => (
