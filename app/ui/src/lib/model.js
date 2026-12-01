@@ -1,0 +1,177 @@
+// Turns Mission Control API payloads + App KV metadata into what the workspace renders.
+import { kvGet, kvQuery, kvUpsert, currentUser } from './api';
+
+export const DONE = 'Ended';
+export const ACTIVE = 'Started';
+
+// KV keys use ":" as separator (a "/" inside a KV key breaks the REST path).
+export const metaKey = (templateId, taskId) => `${templateId}:${taskId}`;
+export const recordKey = (guid, rpId, taskId) => `${guid}:${rpId}:${taskId}`;
+
+const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+
+export function buildPlan(inv, rp, metaByTask) {
+    const phases = [...(rp.phases || [])].sort(byOrder).map((ph, pi) => {
+        const tasks = [...(ph.tasks || [])].sort(byOrder).map((t) => ({
+            ...t,
+            phaseId: ph.id,
+            phaseName: ph.name,
+            phaseIndex: pi,
+            meta: metaByTask[t.id] || null,
+        }));
+        const done = tasks.filter((t) => t.status === DONE).length;
+        return {
+            ...ph,
+            index: pi,
+            tasks,
+            done,
+            total: tasks.length,
+            noteRequired: tasks.filter((t) => t.is_note_required).length,
+            active: tasks.some((t) => t.status === ACTIVE),
+        };
+    });
+    const tasks = phases.flatMap((p) => p.tasks);
+    const cur = inv.current_response_plan_phase || {};
+    const currentPhaseId = cur.response_plan_id === rp.id && cur.phase_id ? cur.phase_id : null;
+    return {
+        rp,
+        phases,
+        tasks,
+        done: tasks.filter((t) => t.status === DONE).length,
+        total: tasks.length,
+        currentPhaseId: currentPhaseId || (phases.find((p) => p.done < p.total) || phases[phases.length - 1] || {}).id,
+    };
+}
+
+// Next action: in the current phase, my started task, then any started task, then the first
+// pending task; if the phase is complete, the first open task of a later phase.
+export function pickNextTask(plan) {
+    const open = (t) => t.status !== DONE;
+    const ph = plan.phases.find((p) => p.id === plan.currentPhaseId);
+    const inPhase = ph ? ph.tasks.filter(open) : [];
+    return (
+        inPhase.find((t) => t.status === ACTIVE && t.owner === currentUser) ||
+        inPhase.find((t) => t.status === ACTIVE) ||
+        inPhase[0] ||
+        plan.tasks.find((t) => open(t) && (!ph || t.phaseIndex > ph.index)) ||
+        plan.tasks.find(open) ||
+        null
+    );
+}
+
+// Groups a phase's tasks into columns for the horizontal flow: consecutive tasks that
+// share a parallel_group are stacked in one column.
+export function flowColumns(tasks) {
+    const cols = [];
+    tasks.forEach((t) => {
+        const g = t.meta && t.meta.parallel_group;
+        const last = cols[cols.length - 1];
+        if (g && last && last.group === g) last.tasks.push(t);
+        else cols.push({ group: g || null, tasks: [t] });
+    });
+    return cols;
+}
+
+export async function loadTaskMeta(templateId) {
+    if (!templateId) return {};
+    const rows = await kvQuery('rpc_task_meta', { template_id: templateId }).catch(() => []);
+    const map = {};
+    (rows || []).forEach((r) => {
+        map[r.task_id] = parseMeta(r);
+    });
+    return map;
+}
+
+const JSON_FIELDS = ['depends_on', 'condition', 'branch', 'wait', 'completion_criteria', 'record_fields', 'steps', 'related_spl'];
+function parseMeta(r) {
+    const m = { ...r };
+    JSON_FIELDS.forEach((k) => {
+        if (typeof m[k] === 'string') {
+            try {
+                m[k] = JSON.parse(m[k]);
+            } catch (e) {
+                /* keep as string */
+            }
+        }
+    });
+    return m;
+}
+
+export async function saveTaskMeta(templateId, templateVersion, task, meta) {
+    const rec = {
+        ...meta,
+        template_id: templateId,
+        template_version: templateVersion,
+        phase_id: task.phaseId,
+        task_id: task.id,
+        task_tag: task.tag,
+        source: 'manual',
+        updated_by: currentUser,
+        updated_at: Math.floor(Date.now() / 1000),
+    };
+    await kvUpsert('rpc_task_meta', metaKey(templateId, task.id), rec);
+    return parseMeta(rec);
+}
+
+export async function loadPlanMeta(templateId) {
+    return templateId ? kvGet('rpc_plan_meta', templateId).catch(() => null) : null;
+}
+
+export async function loadRecords(guid) {
+    const rows = await kvQuery('rpc_task_records', { investigation_guid: guid }).catch(() => []);
+    const map = {};
+    (rows || []).forEach((r) => {
+        map[r.task_id] = r;
+    });
+    return map;
+}
+
+export async function saveRecord(guid, rpId, taskId, data) {
+    const rec = {
+        investigation_guid: guid,
+        response_plan_id: rpId,
+        task_id: taskId,
+        ...data,
+        es_sync: { status: 'none' },
+        updated_by: currentUser,
+        updated_at: Math.floor(Date.now() / 1000),
+    };
+    await kvUpsert('rpc_task_records', recordKey(guid, rpId, taskId), rec);
+    return rec;
+}
+
+const PREF_DEFAULTS = { sections: { about: true, timeline: true, phase: true }, record_width: 520, translate_mode: 'button' };
+export async function loadPrefs() {
+    const p = await kvGet('rpc_user_prefs', currentUser).catch(() => null);
+    return { ...PREF_DEFAULTS, ...(p || {}), sections: { ...PREF_DEFAULTS.sections, ...((p && p.sections) || {}) } };
+}
+let prefTimer = null;
+export function savePrefs(prefs) {
+    clearTimeout(prefTimer);
+    prefTimer = setTimeout(() => {
+        kvUpsert('rpc_user_prefs', currentUser, { ...prefs, _user: undefined }).catch(() => {});
+    }, 600);
+}
+
+export const fmtTime = (t) =>
+    t ? new Date(Number(t) * 1000).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+
+export function fmtDuration(sec) {
+    if (sec == null || Number.isNaN(Number(sec))) return '—';
+    const s = Math.max(0, Math.round(Number(sec)));
+    if (s < 60) return `${s}秒`;
+    const m = Math.round(s / 60);
+    if (m < 60) return `${m}分`;
+    const h = Math.floor(m / 60);
+    if (h < 48) return `${h}時間${m % 60 ? `${m % 60}分` : ''}`;
+    return `${Math.floor(h / 24)}日${h % 24 ? `${h % 24}時間` : ''}`;
+}
+
+// Task description -> list of steps (used when no steps are defined in the KV metadata).
+export function stepsFromDescription(desc) {
+    if (!desc) return [];
+    return String(desc)
+        .split(/\n+/)
+        .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+        .filter(Boolean);
+}

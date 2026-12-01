@@ -1,0 +1,116 @@
+// Thin wrappers around splunkd REST, used by every page.
+import { createRESTURL } from '@splunk/splunk-utils/url';
+import { getDefaultFetchInit } from '@splunk/splunk-utils/fetch';
+import { username } from '@splunk/splunk-utils/config';
+
+export const APP = 'rp_companion';
+export const MC_NS = { owner: 'nobody', app: 'missioncontrol' };
+export const currentUser = username;
+
+function url(endpoint, ns, params) {
+    const u = createRESTURL(endpoint, ns);
+    const q = new URLSearchParams({ output_mode: 'json', ...(params || {}) });
+    return `${u}${u.includes('?') ? '&' : '?'}${q}`;
+}
+
+async function parse(res) {
+    const text = await res.text();
+    let body = null;
+    try {
+        body = text ? JSON.parse(text) : null;
+    } catch (e) {
+        body = text;
+    }
+    if (!res.ok) {
+        const msg = (body && body.messages && body.messages[0] && body.messages[0].text) || `HTTP ${res.status}`;
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+    }
+    return body;
+}
+
+export async function restGet(endpoint, { ns, params } = {}) {
+    const res = await fetch(url(endpoint, ns, params), { ...getDefaultFetchInit(), method: 'GET' });
+    return parse(res);
+}
+
+export async function restPostJSON(endpoint, data, { ns } = {}) {
+    const init = getDefaultFetchInit();
+    const res = await fetch(url(endpoint, ns), {
+        ...init,
+        method: 'POST',
+        headers: { ...init.headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return parse(res);
+}
+
+// Runs a blocking (oneshot) search and returns result rows.
+export async function oneshot(spl, { earliest = '-90d', latest = 'now', count = 100 } = {}) {
+    const init = getDefaultFetchInit();
+    const body = new URLSearchParams({
+        search: spl.trim().startsWith('|') ? spl : `search ${spl}`,
+        exec_mode: 'oneshot',
+        earliest_time: earliest,
+        latest_time: latest,
+        count: String(count),
+        output_mode: 'json',
+    });
+    const res = await fetch(createRESTURL('search/jobs', { app: APP }), {
+        ...init,
+        method: 'POST',
+        headers: { ...init.headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+    });
+    const json = await parse(res);
+    return { rows: (json && json.results) || [], messages: (json && json.messages) || [] };
+}
+
+// --- App KV store -------------------------------------------------------
+const kvPath = (collection, key) =>
+    `storage/collections/data/${collection}${key ? `/${encodeURIComponent(key)}` : ''}`;
+
+export async function kvGet(collection, key) {
+    try {
+        return await restGet(kvPath(collection, key), { ns: { owner: 'nobody', app: APP } });
+    } catch (e) {
+        if (e.status === 404) return null;
+        throw e;
+    }
+}
+
+export async function kvQuery(collection, query) {
+    return restGet(kvPath(collection), {
+        ns: { owner: 'nobody', app: APP },
+        params: { query: JSON.stringify(query || {}), limit: 1000 },
+    });
+}
+
+export async function kvUpsert(collection, key, record) {
+    const existing = await kvGet(collection, key);
+    const ns = { owner: 'nobody', app: APP };
+    if (existing) return restPostJSON(kvPath(collection, key), { ...record, _key: key }, { ns });
+    return restPostJSON(kvPath(collection), { ...record, _key: key }, { ns });
+}
+
+// --- Mission Control public API ------------------------------------------
+export const mc = {
+    investigation: (idOrGuid) =>
+        restGet('public/v2/investigations', { ns: MC_NS, params: { ids: idOrGuid } }).then((r) =>
+            Array.isArray(r) ? r[0] : r
+        ),
+    investigations: (params) => restGet('public/v2/investigations', { ns: MC_NS, params }),
+    history: (guid, params) => restGet(`public/v2/investigations/${guid}/history`, { ns: MC_NS, params }),
+    notes: (guid) => restGet(`public/v2/investigations/${guid}/notes`, { ns: MC_NS }),
+    taskNotes: (guid, rp, phase, task) =>
+        restGet(`public/v2/investigations/${guid}/responseplans/${rp}/phase/${phase}/tasks/${task}/notes`, {
+            ns: MC_NS,
+        }),
+    finding: (eventId) =>
+        restGet(`public/v2/findings/${encodeURIComponent(eventId)}`, { ns: MC_NS }).then((r) =>
+            Array.isArray(r) ? r[0] : r
+        ),
+    responsePlans: (params) => restGet('public/v2/responseplans', { ns: MC_NS, params }),
+    responsePlan: (id) => restGet(`public/v2/responseplans/${id}`, { ns: MC_NS }),
+};

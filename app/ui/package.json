@@ -1,0 +1,22 @@
+{
+  "name": "rp-companion-ui",
+  "version": "0.2.4",
+  "description": "React pages for RP Companion for Splunk ES",
+  "scripts": {
+    "build": "node build.mjs",
+    "test:render": "node test/run.mjs"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@splunk/react-page": "^8.5.0",
+    "@splunk/react-ui": "^5.18.1",
+    "@splunk/search-job": "^3.1.1",
+    "@splunk/splunk-utils": "^4.2.0",
+    "@splunk/themes": "^1.13.1",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "styled-components": "^5.3.11"
+  },
+  "private": true
+}

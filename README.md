@@ -1,0 +1,61 @@
+# RP Companion for Splunk Enterprise Security
+
+A companion app for Splunk Enterprise Security (ES 8.6 and later) that turns Response Plans
+into something analysts can follow: the plan is shown as a flow, the next task is always on
+screen, and recording what was done is structured and quick.
+
+> Status: early development (P3 MVP, v0.2.x). Read-only toward ES.
+
+## What it does
+
+- **Workspace** for one investigation
+  - Status pane: plan summary, horizontal timeline from the investigation history,
+    phase cards joined to a horizontal flow of the selected phase (parallel tasks,
+    conditional tasks, waits on other teams)
+  - Work pane: the next action (steps, completion criteria, related searches, SOAR actions)
+    and a structured record panel with an adjustable splitter
+  - "My investigations" list, and an **Open in RP Companion** action on findings in the
+    ES analyst queue
+- **Task metadata** kept in the app's KV store (role, estimated time, parallel group,
+    condition, wait, steps, completion criteria, record fields) without changing the ES plan
+- **Settings / diagnostics**: detects ES, AI Toolkit, Cloud Connect, SOAR pairing and
+  Second Opinion Triage, and checks the current user's permissions
+
+Planned: Response Plan linter, full flow view, SOC manager dashboard, AI assistance
+through the AI Toolkit `| ai` command, and SOAR-backed actions.
+
+## Requirements
+
+- Splunk Enterprise Security 8.6 or later (Mission Control public API)
+- Users need search access to `mc_history` and `mc_investigations`
+- Optional: AI Toolkit (Tier 1), SOAR pairing (Tier 2),
+  [Second Opinion Triage](https://github.com/hidefujimori/hf-second-opinion-triage)
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `app/rp_companion/` | The Splunk app (conf files, metadata, built pages) |
+| `app/ui/` | React sources for the pages, build script and render tests |
+| `docs/` | Design and validation notes |
+
+## Build
+
+```sh
+cd app/ui
+npm ci
+npm run build          # writes app/rp_companion/appserver/static/pages/*.js
+npm run test:render    # server-side render of the workspace panes with sample data
+cd ..
+tar --owner=0 --group=0 -czf rp_companion-<version>.tgz rp_companion
+```
+
+Run AppInspect before release:
+
+```sh
+splunk-appinspect inspect rp_companion-<version>.tgz --mode precert --included-tags cloud
+```
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).

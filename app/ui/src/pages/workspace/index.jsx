@@ -1,0 +1,381 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import layout from '@splunk/react-page';
+import styled from 'styled-components';
+import Heading from '@splunk/react-ui/Heading';
+import Message from '@splunk/react-ui/Message';
+import Text from '@splunk/react-ui/Text';
+import Button from '@splunk/react-ui/Button';
+import Select from '@splunk/react-ui/Select';
+import Table from '@splunk/react-ui/Table';
+import WaitSpinner from '@splunk/react-ui/WaitSpinner';
+import { mc, currentUser, restGet } from '../../lib/api';
+import {
+    buildPlan,
+    pickNextTask,
+    loadTaskMeta,
+    loadPlanMeta,
+    loadRecords,
+    saveRecord,
+    loadPrefs,
+    savePrefs,
+    fmtTime,
+} from '../../lib/model';
+import StatusPane from './StatusPane';
+import WorkPane from './WorkPane';
+import { Chip, Muted, ProgressBar } from './ui';
+
+const POLL_MS = 30000;
+const RP_ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_rp_admin', 'rpc_admin'];
+
+const Page = styled.div`
+    padding: 12px 20px 48px;
+    max-width: 1600px;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    overflow-x: hidden;
+    /* keep wide content (timeline, flow) from widening the Splunk layout */
+    contain: inline-size;
+`;
+
+const setQuery = (params) => {
+    const u = new URL(window.location.href);
+    ['investigation', 'finding'].forEach((k) => u.searchParams.delete(k));
+    Object.entries(params).forEach(([k, v]) => v && u.searchParams.set(k, v));
+    window.history.pushState(null, '', u);
+};
+
+/* ---------------- My investigations (entry point when no ID is given) ---------------- */
+function InvestigationList({ onOpen }) {
+    const [rows, setRows] = useState(null);
+    const [mine, setMine] = useState(true);
+    const [error, setError] = useState(null);
+    const [id, setId] = useState('');
+    useEffect(() => {
+        setRows(null);
+        mc.investigations({ limit: 100, sort: 'update_time:desc', ...(mine ? { owner: currentUser } : {}) })
+            .then((r) => setRows((Array.isArray(r) ? r : r.items || []).filter((x) => x.is_investigation !== false)))
+            .catch((e) => setError(e.message));
+    }, [mine]);
+
+    return (
+        <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0 12px' }}>
+                <Select value={mine ? 'mine' : 'all'} onChange={(e, { value }) => setMine(value === 'mine')}>
+                    <Select.Option label="自分の担当" value="mine" />
+                    <Select.Option label="すべて（最新 100 件）" value="all" />
+                </Select>
+                <div style={{ width: 220 }}>
+                    <Text value={id} placeholder="ES-00006 で直接開く" onChange={(e, { value }) => setId(value)} />
+                </div>
+                <Button appearance="primary" label="開く" onClick={() => id.trim() && onOpen(id.trim())} />
+            </div>
+            {error && <Message type="error">{error}</Message>}
+            {!rows && !error && <WaitSpinner size="medium" />}
+            {rows && rows.length === 0 && <Message type="info">該当する Investigation はありません。</Message>}
+            {rows && rows.length > 0 && (
+                <Table stripeRows>
+                    <Table.Head>
+                        <Table.HeadCell>ID</Table.HeadCell>
+                        <Table.HeadCell>名前</Table.HeadCell>
+                        <Table.HeadCell>Urgency</Table.HeadCell>
+                        <Table.HeadCell>状態</Table.HeadCell>
+                        <Table.HeadCell>担当</Table.HeadCell>
+                        <Table.HeadCell>Response Plan</Table.HeadCell>
+                        <Table.HeadCell>更新</Table.HeadCell>
+                    </Table.Head>
+                    <Table.Body>
+                        {rows.map((r) => {
+                            const rps = r.response_plans || [];
+                            const tasks = rps.flatMap((p) => (p.phases || []).flatMap((ph) => ph.tasks || []));
+                            const done = tasks.filter((t) => t.status === 'Ended').length;
+                            return (
+                                <Table.Row key={r.investigation_guid} onClick={() => onOpen(r.investigation_id || r.investigation_guid)}>
+                                    <Table.Cell>{r.investigation_id}</Table.Cell>
+                                    <Table.Cell>{r.name}</Table.Cell>
+                                    <Table.Cell>{r.urgency}</Table.Cell>
+                                    <Table.Cell>{r.status_name || r.status}</Table.Cell>
+                                    <Table.Cell>{r.owner}</Table.Cell>
+                                    <Table.Cell>
+                                        {rps.length === 0 ? (
+                                            <Chip tone="warn">未適用</Chip>
+                                        ) : (
+                                            <div style={{ minWidth: 160 }}>
+                                                <Muted>
+                                                    {rps.map((p) => p.name).join(', ')} · {done}/{tasks.length}
+                                                </Muted>
+                                                <ProgressBar done={done} total={tasks.length} height={4} />
+                                            </div>
+                                        )}
+                                    </Table.Cell>
+                                    <Table.Cell>{fmtTime(r.update_time)}</Table.Cell>
+                                </Table.Row>
+                            );
+                        })}
+                    </Table.Body>
+                </Table>
+            )}
+        </div>
+    );
+}
+
+/* ---------------- One investigation ---------------- */
+function useTierChips() {
+    const [t, setT] = useState(null);
+    useEffect(() => {
+        Promise.all([
+            restGet('apps/local/Splunk_ML_Toolkit').then(() => true).catch(() => false),
+            restGet('v1/soar/health', { ns: { owner: 'nobody', app: 'missioncontrol' } })
+                .then((v) => /"[^"]*pair[^"]*"\s*:\s*true/i.test(JSON.stringify(v)))
+                .catch(() => false),
+        ]).then(([ai, soar]) => setT({ ai, soar }));
+    }, []);
+    return t;
+}
+
+function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
+    const [inv, setInv] = useState(null);
+    const [error, setError] = useState(null);
+    const [meta, setMeta] = useState({});
+    const [planMeta, setPlanMeta] = useState(null);
+    const [history, setHistory] = useState(null);
+    const [records, setRecords] = useState({});
+    const [rpIndex, setRpIndex] = useState(0);
+    const [selectedPhaseId, setSelectedPhaseId] = useState(undefined);
+    const [selectedTaskId, setSelectedTaskId] = useState(null);
+    const [updatedAt, setUpdatedAt] = useState(null);
+    const tiers = useTierChips();
+    const templateRef = useRef(null);
+
+    const refresh = useCallback(async () => {
+        try {
+            const r = await mc.investigation(idOrGuid);
+            if (!r) throw new Error(`${idOrGuid} が見つかりません`);
+            setInv(r);
+            setError(null);
+            setUpdatedAt(new Date());
+            const h = await mc.history(r.investigation_guid, { limit: 200 }).catch(() => ({ items: [] }));
+            setHistory([...(h.items || [])].sort((a, b) => a._time - b._time));
+            setRecords(await loadRecords(r.investigation_guid));
+        } catch (e) {
+            setError(e.message);
+        }
+    }, [idOrGuid]);
+
+    useEffect(() => {
+        refresh();
+        const t = setInterval(() => document.visibilityState === 'visible' && refresh(), POLL_MS);
+        return () => clearInterval(t);
+    }, [refresh]);
+
+    const rp = inv && (inv.response_plans || [])[rpIndex];
+    const templateId = rp && rp.template_id;
+    useEffect(() => {
+        if (!templateId || templateRef.current === templateId) return;
+        templateRef.current = templateId;
+        loadTaskMeta(templateId).then(setMeta);
+        loadPlanMeta(templateId).then(setPlanMeta);
+    }, [templateId]);
+
+    const plan = useMemo(() => (inv && rp ? buildPlan(inv, rp, meta) : null), [inv, rp, meta]);
+    const next = plan ? pickNextTask(plan) : null;
+    const task = plan ? plan.tasks.find((t) => t.id === selectedTaskId) || next : null;
+    const phaseId = selectedPhaseId === undefined ? plan && plan.currentPhaseId : selectedPhaseId;
+
+    if (error && !inv) return <Message type="error">{error}</Message>;
+    if (!inv) return <WaitSpinner size="medium" />;
+
+    const record = task ? records[task.id] : null;
+    const canEditMeta = roles.some((r) => RP_ADMIN_ROLES.includes(r));
+
+    const onSaveRecord = async (data) => {
+        const saved = await saveRecord(inv.investigation_guid, rp.id, task.id, { ...(record || {}), ...data });
+        setRecords((m) => ({ ...m, [task.id]: saved }));
+    };
+    const onToggleCriteria = async (cid) => {
+        const cur = new Set((record && record.criteria_checked) || []);
+        if (cur.has(cid)) cur.delete(cid);
+        else cur.add(cid);
+        await onSaveRecord({ criteria_checked: [...cur] });
+    };
+    const move = (d) => {
+        const i = plan.tasks.findIndex((t) => t.id === task.id);
+        const t = plan.tasks[i + d];
+        if (t) {
+            setSelectedTaskId(t.id);
+            setSelectedPhaseId(t.phaseId);
+        }
+    };
+
+    return (
+        <div>
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <Button appearance="subtle" label="← 一覧" onClick={onBack} />
+                <Heading level={1} style={{ margin: 0, fontSize: 20 }}>
+                    {inv.investigation_id}：{inv.name}
+                </Heading>
+                <Chip>Urgency {inv.urgency}</Chip>
+                <Chip>{inv.status_name || inv.status}</Chip>
+                <Chip>{inv.disposition_name || inv.disposition}</Chip>
+                <Muted>担当 {inv.owner || '—'}</Muted>
+                <span style={{ flex: 1 }} />
+                <Chip tone="done">Core</Chip>
+                <Chip tone={tiers && tiers.ai ? 'done' : undefined}>AI{tiers && !tiers.ai ? '（なし）' : ''}</Chip>
+                <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? '（なし）' : ''}</Chip>
+                <Muted>{updatedAt ? `更新 ${updatedAt.toLocaleTimeString('ja-JP')}` : ''}</Muted>
+                <Button appearance="subtle" label="再読み込み" onClick={refresh} />
+            </div>
+            {error && <Message type="warning">最新の状態を取得できませんでした：{error}</Message>}
+
+            {!rp && (
+                <Message type="info">
+                    この Investigation には Response Plan が適用されていません。ES の Investigation 画面で RP を適用してください。
+                </Message>
+            )}
+            {rp && (inv.response_plans || []).length > 1 && (
+                <div style={{ margin: '8px 0' }}>
+                    <Select
+                        value={String(rpIndex)}
+                        onChange={(e, { value }) => {
+                            setRpIndex(Number(value));
+                            setSelectedTaskId(null);
+                            setSelectedPhaseId(undefined);
+                        }}
+                    >
+                        {inv.response_plans.map((p, i) => (
+                            <Select.Option key={p.id} label={p.name} value={String(i)} />
+                        ))}
+                    </Select>
+                </div>
+            )}
+
+            {plan && (
+                <>
+                    <div style={{ marginTop: 12 }}>
+                        <StatusPane
+                            inv={inv}
+                            plan={plan}
+                            planMeta={planMeta}
+                            history={history}
+                            prefs={prefs}
+                            onPrefs={onPrefs}
+                            selectedPhaseId={phaseId}
+                            onSelectPhase={setSelectedPhaseId}
+                            selectedTaskId={task && task.id}
+                            onSelectTask={setSelectedTaskId}
+                        />
+                    </div>
+                    <WorkPane
+                        inv={inv}
+                        plan={plan}
+                        task={task}
+                        isNext={!!(next && task && next.id === task.id)}
+                        onPrev={() => move(-1)}
+                        onNext={() => move(1)}
+                        record={record}
+                        onSaveRecord={onSaveRecord}
+                        onToggleCriteria={onToggleCriteria}
+                        canEditMeta={canEditMeta}
+                        onMetaSaved={(taskId, m) => setMeta((x) => ({ ...x, [taskId]: m }))}
+                        prefs={prefs}
+                        onPrefs={onPrefs}
+                    />
+                </>
+            )}
+        </div>
+    );
+}
+
+/* ---------------- Page ---------------- */
+function WorkspacePage() {
+    const read = () => {
+        const q = new URLSearchParams(window.location.search);
+        return { investigation: q.get('investigation'), finding: q.get('finding') };
+    };
+    const [route, setRoute] = useState(read);
+    const [prefs, setPrefs] = useState(null);
+    const [roles, setRoles] = useState([]);
+    const [resolveMsg, setResolveMsg] = useState(null);
+    const [candidates, setCandidates] = useState(null);
+
+    useEffect(() => {
+        loadPrefs().then(setPrefs);
+        restGet('authentication/current-context')
+            .then((r) => setRoles(r.entry[0].content.roles || []))
+            .catch(() => {});
+        const onPop = () => setRoute(read());
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
+
+    const open = (id) => {
+        setQuery({ investigation: id });
+        setCandidates(null);
+        setResolveMsg(null);
+        setRoute({ investigation: id });
+    };
+    const back = () => {
+        setQuery({});
+        setRoute({});
+    };
+    const onPrefs = (p) => {
+        setPrefs(p);
+        savePrefs(p);
+    };
+
+    // Opened from the ES analyst queue: ?finding=<event_id> -> parent investigation(s).
+    useEffect(() => {
+        if (!route.finding || route.investigation) return;
+        setResolveMsg({ type: 'info', text: 'ファインディングが含まれる Investigation を確認しています…' });
+        mc.finding(route.finding)
+            .then(async (f) => {
+                const raw = f && f.parent_incidents;
+                const parents = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(Boolean);
+                if (parents.length === 1) {
+                    const i = await mc.investigation(parents[0]).catch(() => null);
+                    open((i && i.investigation_id) || parents[0]);
+                } else if (parents.length > 1) {
+                    setResolveMsg(null);
+                    setCandidates(await Promise.all(parents.map((g) => mc.investigation(g).catch(() => ({ investigation_guid: g })))));
+                } else {
+                    setResolveMsg({ type: 'warning', text: 'このファインディングはまだ Investigation に含まれていません。ES で Investigation を作成してから開いてください。' });
+                }
+            })
+            .catch((e) => setResolveMsg({ type: 'error', text: `ファインディングを取得できません：${e.message}` }));
+    }, [route.finding]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    if (!prefs) return <WaitSpinner size="medium" />;
+
+    return (
+        <Page>
+            {route.investigation ? (
+                <Investigation key={route.investigation} idOrGuid={route.investigation} prefs={prefs} onPrefs={onPrefs} roles={roles} onBack={back} />
+            ) : (
+                <>
+                    <Heading level={1} style={{ marginTop: 0 }}>
+                        ワークスペース
+                    </Heading>
+                    {resolveMsg && <Message type={resolveMsg.type}>{resolveMsg.text}</Message>}
+                    {candidates && (
+                        <div style={{ margin: '8px 0 16px' }}>
+                            <Muted>このファインディングは複数の Investigation に含まれています。開く Investigation を選んでください。</Muted>
+                            <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                                {candidates.map((c) => (
+                                    <Button
+                                        key={c.investigation_guid}
+                                        label={`${c.investigation_id || c.investigation_guid}${c.name ? `：${c.name}` : ''}`}
+                                        onClick={() => open(c.investigation_id || c.investigation_guid)}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    <InvestigationList onOpen={open} />
+                </>
+            )}
+        </Page>
+    );
+}
+
+layout(<WorkspacePage />, { pageTitle: 'RP Companion - ワークスペース', navLayout: 'auto' });

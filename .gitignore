@@ -1,0 +1,16 @@
+# secrets
+.env
+*.env
+local/
+*.pem
+# OS / editor
+.DS_Store
+# build and release outputs
+*.spl
+*.tgz
+dist/
+node_modules/
+*.LICENSE.txt
+app/appinspect_*.json
+# internal only (not published)
+_internal/

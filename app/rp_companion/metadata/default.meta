@@ -1,0 +1,40 @@
+[]
+access = read : [ * ], write : [ admin, sc_admin, rpc_admin ]
+export = none
+
+[views]
+export = none
+
+[macros]
+export = system
+
+# Analysts write their own records and preferences
+[collections/rpc_task_records]
+access = read : [ * ], write : [ * ]
+
+[collections/rpc_user_prefs]
+access = read : [ * ], write : [ * ]
+
+# RP administrators maintain plan/task metadata and lint decisions
+[collections/rpc_plan_meta]
+access = read : [ * ], write : [ admin, sc_admin, rpc_rp_admin, rpc_admin ]
+
+[collections/rpc_task_meta]
+access = read : [ * ], write : [ admin, sc_admin, rpc_rp_admin, rpc_admin ]
+
+[collections/rpc_lint_findings]
+access = read : [ * ], write : [ admin, sc_admin, rpc_rp_admin, rpc_admin ]
+
+# Caches written on behalf of users (P4)
+[collections/rpc_text_cache]
+access = read : [ * ], write : [ * ]
+
+[collections/rpc_ai_results]
+access = read : [ * ], write : [ * ]
+
+[collections/rpc_settings]
+access = read : [ * ], write : [ admin, sc_admin, rpc_admin ]
+
+# Make the "open in RP Companion" actions visible from ES / Mission Control
+[workflow_actions]
+export = system

@@ -1,0 +1,204 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import layout from '@splunk/react-page';
+import styled from 'styled-components';
+import Heading from '@splunk/react-ui/Heading';
+import Table from '@splunk/react-ui/Table';
+import Button from '@splunk/react-ui/Button';
+import Message from '@splunk/react-ui/Message';
+import ControlGroup from '@splunk/react-ui/ControlGroup';
+import NumberInput from '@splunk/react-ui/Number';
+import Text from '@splunk/react-ui/Text';
+import Select from '@splunk/react-ui/Select';
+import WaitSpinner from '@splunk/react-ui/WaitSpinner';
+import P from '@splunk/react-ui/Paragraph';
+import { detectEnvironment, checkPermissions, testAiConnection } from '../../lib/tiers';
+import { kvGet, kvUpsert, currentUser } from '../../lib/api';
+
+const DEFAULTS = {
+    stall_multiplier: 2,
+    pending_stall_minutes: 240,
+    op_lint_min_samples: 10,
+    ai_connection: '',
+    translate_default: 'button',
+};
+const ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_admin'];
+
+const Page = styled.div`
+    max-width: 1100px;
+    padding: 16px 24px 48px;
+`;
+const Section = styled.section`
+    margin-top: 24px;
+`;
+const Row = styled.div`
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 8px 0;
+`;
+const Badge = styled.span`
+    display: inline-block;
+    min-width: 64px;
+    text-align: center;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: ${(p) =>
+        ({ ok: '#1a7f37', warn: '#b26b00', ng: '#c62828', na: '#6b7280', unknown: '#6b7280' })[p.status] || '#6b7280'};
+`;
+const LABEL = { ok: 'OK', warn: '要確認', ng: 'NG', na: '未使用', unknown: '不明' };
+
+function StatusTable({ rows, withTier }) {
+    return (
+        <Table stripeRows>
+            <Table.Head>
+                <Table.HeadCell>項目</Table.HeadCell>
+                {withTier && <Table.HeadCell>ティア</Table.HeadCell>}
+                <Table.HeadCell>状態</Table.HeadCell>
+                <Table.HeadCell>詳細</Table.HeadCell>
+            </Table.Head>
+            <Table.Body>
+                {rows.map((r) => (
+                    <Table.Row key={r.id}>
+                        <Table.Cell>{r.name}</Table.Cell>
+                        {withTier && <Table.Cell>{r.tier}</Table.Cell>}
+                        <Table.Cell>
+                            <Badge status={r.status}>{LABEL[r.status] || r.status}</Badge>
+                        </Table.Cell>
+                        <Table.Cell>{r.detail}</Table.Cell>
+                    </Table.Row>
+                ))}
+            </Table.Body>
+        </Table>
+    );
+}
+
+function SettingsPage() {
+    const [env, setEnv] = useState(null);
+    const [perm, setPerm] = useState(null);
+    const [error, setError] = useState(null);
+    const [settings, setSettings] = useState(DEFAULTS);
+    const [saveMsg, setSaveMsg] = useState(null);
+    const [aiMsg, setAiMsg] = useState(null);
+    const [busy, setBusy] = useState(false);
+
+    const load = useCallback(async () => {
+        setEnv(null);
+        setPerm(null);
+        setError(null);
+        try {
+            const [e, p, s] = await Promise.all([detectEnvironment(), checkPermissions(), kvGet('rpc_settings', 'global')]);
+            setEnv(e);
+            setPerm(p);
+            if (s) setSettings({ ...DEFAULTS, ...s });
+        } catch (err) {
+            setError(err.message);
+        }
+    }, []);
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    const canWrite = perm && perm.roles.some((r) => ADMIN_ROLES.includes(r));
+    const set = (k) => (e, { value }) => setSettings((s) => ({ ...s, [k]: value }));
+
+    const save = async () => {
+        setBusy(true);
+        setSaveMsg(null);
+        try {
+            const rec = {};
+            Object.keys(DEFAULTS).forEach((k) => {
+                rec[k] = settings[k];
+            });
+            await kvUpsert('rpc_settings', 'global', {
+                ...rec,
+                updated_by: currentUser,
+                updated_at: Math.floor(Date.now() / 1000),
+            });
+            setSaveMsg({ type: 'success', text: '保存しました。' });
+        } catch (err) {
+            setSaveMsg({ type: 'error', text: `保存できませんでした：${err.message}` });
+        }
+        setBusy(false);
+    };
+
+    const testAi = async () => {
+        setAiMsg({ type: 'info', text: 'テスト中…（LLM を 1 回呼び出します）' });
+        try {
+            const out = await testAiConnection(settings.ai_connection);
+            setAiMsg({ type: 'success', text: `応答あり：${out}` });
+        } catch (err) {
+            setAiMsg({ type: 'error', text: `失敗：${err.message}` });
+        }
+    };
+
+    const aitkInstalled = env && env.rows.find((r) => r.id === 'aitk' && r.status === 'ok');
+
+    return (
+        <Page>
+            <Heading level={1}>設定／診断</Heading>
+            <P>この環境で RP Companion のどの機能が使えるかと、ログイン中のユーザーの権限を確認します。</P>
+            {error && <Message type="error">{error}</Message>}
+
+            <Section>
+                <Row>
+                    <Heading level={2} style={{ margin: 0 }}>
+                        環境とティア
+                    </Heading>
+                    {env && <Badge status="ok">{env.tier}</Badge>}
+                    <Button appearance="secondary" label="再判定" onClick={load} />
+                </Row>
+                {!env ? <WaitSpinner size="medium" /> : <StatusTable rows={env.rows} withTier />}
+                {env && env.appsError && <Message type="warning">App 一覧を取得できません：{env.appsError}</Message>}
+            </Section>
+
+            <Section>
+                <Heading level={2}>ユーザー権限</Heading>
+                {!perm ? <WaitSpinner size="medium" /> : <StatusTable rows={perm.rows} />}
+                {perm && perm.rows.some((r) => r.status === 'ng' || r.status === 'warn') && (
+                    <Message type="warning">
+                        NG・要確認の項目がある場合は、管理者に mc_history・mc_investigations の検索権限と Mission
+                        Control へのアクセス権の付与を依頼してください。
+                    </Message>
+                )}
+            </Section>
+
+            <Section>
+                <Heading level={2}>設定</Heading>
+                {!canWrite && perm && (
+                    <Message type="info">設定の変更には admin または rpc_admin ロールが必要です（閲覧のみ）。</Message>
+                )}
+                <ControlGroup label="滞留とみなす倍率" help="タスクの目安時間の何倍を超えたら滞留とするか" labelWidth={220}>
+                    <NumberInput value={Number(settings.stall_multiplier)} min={1} max={10} step={0.5} onChange={set('stall_multiplier')} disabled={!canWrite} />
+                </ControlGroup>
+                <ControlGroup label="未着手の滞留（分）" help="目安時間がないタスクが Pending のまま何分経ったら滞留とするか" labelWidth={220}>
+                    <NumberInput value={Number(settings.pending_stall_minutes)} min={10} step={10} onChange={set('pending_stall_minutes')} disabled={!canWrite} />
+                </ControlGroup>
+                <ControlGroup label="運用指摘の最小件数" help="リンターの運用指摘（O-01〜O-03）に必要な適用実績の件数" labelWidth={220}>
+                    <NumberInput value={Number(settings.op_lint_min_samples)} min={1} onChange={set('op_lint_min_samples')} disabled={!canWrite} />
+                </ControlGroup>
+                <ControlGroup label="翻訳の既定" help="ユーザーごとの設定がない場合の動作（翻訳は AI 機能として P4 で提供）" labelWidth={220}>
+                    <Select value={settings.translate_default} onChange={set('translate_default')} disabled={!canWrite}>
+                        <Select.Option label="ボタンで翻訳" value="button" />
+                        <Select.Option label="常に日本語に翻訳" value="always" />
+                        <Select.Option label="使わない" value="off" />
+                    </Select>
+                </ControlGroup>
+                <ControlGroup label="AITK の接続名" help="| ai の connection に渡す名前。空欄なら AITK の既定接続" labelWidth={220}>
+                    <Text value={settings.ai_connection} onChange={set('ai_connection')} disabled={!canWrite} />
+                    <Button label="接続テスト" onClick={testAi} disabled={!aitkInstalled} />
+                </ControlGroup>
+                {aiMsg && <Message type={aiMsg.type}>{aiMsg.text}</Message>}
+                <Row>
+                    <Button appearance="primary" label="保存" onClick={save} disabled={!canWrite || busy} />
+                    {busy && <WaitSpinner />}
+                </Row>
+                {saveMsg && <Message type={saveMsg.type}>{saveMsg.text}</Message>}
+            </Section>
+        </Page>
+    );
+}
+
+layout(<SettingsPage />, { pageTitle: 'RP Companion - 設定／診断', navLayout: 'auto' });

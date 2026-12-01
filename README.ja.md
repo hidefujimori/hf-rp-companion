@@ -1,0 +1,37 @@
+# RP Companion for Splunk Enterprise Security
+
+Splunk Enterprise Security（ES 8.6 以降）の Response Plan を、アナリストが迷わず進められる形で
+表示するコンパニオン App です。RP をフローとして見せ、次にやるタスクを常に表示し、
+対応の記録を構造化して素早く残せるようにします。
+
+> 状態：開発初期（P3 MVP、v0.2.x）。ES に対しては読み取りのみ。
+
+## できること
+
+- **ワークスペース**（Investigation 単位）
+  - 状況ペイン：RP の概要、履歴の横向きタイムライン、フェーズカードと選択フェーズの横向きフロー
+    （並行・条件付き・他チーム待ち）
+  - 作業ペイン：Next Action（手順・完了条件・関連サーチ・SOAR アクション）と記録欄（幅調整可）
+  - 担当 Investigation 一覧、ES のアナリストキューのファインディングから「RP Companion で開く」
+- **タスクのメタデータ**を App の KV に保存（推奨ロール、目安時間、並行グループ、条件、待ち、
+  手順、完了条件、記録項目）。ES の RP は変更しません
+- **設定／診断**：ES・AI Toolkit・Cloud Connect・SOAR ペアリング・Second Opinion Triage の検出と、
+  ログイン中ユーザーの権限チェック
+
+今後：RP リンター、全体フロー図、SOC マネージャー画面、AI Toolkit の `| ai` による AI 支援、
+SOAR 連携。
+
+## 必要な環境
+
+- Splunk Enterprise Security 8.6 以降（Mission Control 公開 API）
+- 利用者に `mc_history`・`mc_investigations` の検索権限
+- 任意：AI Toolkit（Tier 1）、SOAR ペアリング（Tier 2）、
+  [Second Opinion Triage](https://github.com/hidefujimori/hf-second-opinion-triage)
+
+## ビルド
+
+README.md の「Build」を参照してください。
+
+## ライセンス
+
+Apache License 2.0（[LICENSE](LICENSE)、[NOTICE](NOTICE)）
