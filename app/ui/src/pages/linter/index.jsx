@@ -87,6 +87,7 @@ function LinterPage() {
     const [roles, setRoles] = useState([]);
     const [planId, setPlanId] = useState(() => new URLSearchParams(window.location.search).get('plan'));
     const [ruleId, setRuleId] = useState(null);
+    const [notice, setNotice] = useState(null);
     const gridRef = useRef(null);
     const wide = useWide(gridRef, 1000);
 
@@ -143,6 +144,8 @@ function LinterPage() {
     const onDecide = async (f, status, items) => {
         const rec = await saveDecision(cur.plan, f, status, { items, metaByTask: cur.metaByTask, flatTasks: cur.lint.tasks });
         setState((s) => ({ ...s, decisions: { ...s.decisions, [decisionKey(cur.plan, f.rule_id)]: rec }, metaByTemplate: { ...s.metaByTemplate } }));
+        const n = (rec.applied_task_ids || []).length;
+        setNotice(`${cur.plan.name}：${f.rule_id} ${f.title} を${STATUS_LABEL[status]}しました${n ? `（${n} タスクのメタデータを更新）` : ''}。`);
         return rec;
     };
 
@@ -161,6 +164,11 @@ function LinterPage() {
                 <span style={{ flex: 1 }} />
                 <Button appearance="subtle" label="再判定" onClick={load} />
             </div>
+            {notice && (
+                <Message type="success" onRequestRemove={() => setNotice(null)}>
+                    {notice}
+                </Message>
+            )}
             <Grid ref={gridRef} wide={wide} style={{ marginTop: 12 }}>
                 <Card>
                     <Head>Response Plan</Head>
