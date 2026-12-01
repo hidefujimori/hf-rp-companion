@@ -15,10 +15,14 @@ Splunk Enterprise Security（ES 8.6 以降）の Response Plan を、アナリ�
   - 担当 Investigation 一覧、ES のアナリストキューのファインディングから「RP Companion で開く」
 - **タスクのメタデータ**を App の KV に保存（推奨ロール、目安時間、並行グループ、条件、待ち、
   手順、完了条件、記録項目）。ES の RP は変更しません
+- **RP リンター**（案A）：RP テンプレートをルールと辞書で判定（フェーズの誤配置、条件の埋没、前提順序、
+  完了条件、順序、複合タスク、ロール、SOAR アクション、関連サーチ、目安時間）。品質スコア（A〜D）と
+  修正案の差分レビュー（採用・編集して採用・却下）。メタデータの修正案は App の KV に保存。辞書は
+  `rpc_lint_dictionary.conf` で調整可能
 - **設定／診断**：ES・AI Toolkit・Cloud Connect・SOAR ペアリング・Second Opinion Triage の検出と、
   ログイン中ユーザーの権限チェック
 
-今後：RP リンター、全体フロー図、SOC マネージャー画面、AI Toolkit の `| ai` による AI 支援、
+今後：全体フロー図、SOC マネージャー画面、AI Toolkit の `| ai` による AI 支援、
 SOAR 連携。
 
 ## 必要な環境

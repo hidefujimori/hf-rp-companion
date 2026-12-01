@@ -1,10 +1,12 @@
 {
   "name": "rp-companion-ui",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "React pages for RP Companion for Splunk ES",
   "scripts": {
     "build": "node build.mjs",
-    "test:render": "node test/run.mjs"
+    "test:render": "node test/run.mjs",
+    "test:lint": "node test/lint.mjs",
+    "test:lint-render": "node test/run-lint-render.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {

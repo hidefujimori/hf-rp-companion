@@ -18,10 +18,16 @@ screen, and recording what was done is structured and quick.
     ES analyst queue
 - **Task metadata** kept in the app's KV store (role, estimated time, parallel group,
     condition, wait, steps, completion criteria, record fields) without changing the ES plan
+- **Response Plan linter** (proposal A): rule- and dictionary-based checks of every plan
+  template (phase misplacement, buried conditions, prerequisites, completion criteria,
+  ordering, compound tasks, roles, SOAR actions, searches, estimated time), a quality
+  score (A-D), and a diff review to accept, edit or reject each proposal. Accepted
+  metadata proposals are stored in the app's KV store; the dictionary is configurable in
+  `rpc_lint_dictionary.conf`
 - **Settings / diagnostics**: detects ES, AI Toolkit, Cloud Connect, SOAR pairing and
   Second Opinion Triage, and checks the current user's permissions
 
-Planned: Response Plan linter, full flow view, SOC manager dashboard, AI assistance
+Planned: full flow view, SOC manager dashboard, AI assistance
 through the AI Toolkit `| ai` command, and SOAR-backed actions.
 
 ## Requirements

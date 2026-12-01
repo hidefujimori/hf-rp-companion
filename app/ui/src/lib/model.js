@@ -97,7 +97,7 @@ function parseMeta(r) {
     return m;
 }
 
-export async function saveTaskMeta(templateId, templateVersion, task, meta) {
+export async function saveTaskMeta(templateId, templateVersion, task, meta, source = 'manual') {
     const rec = {
         ...meta,
         template_id: templateId,
@@ -105,7 +105,7 @@ export async function saveTaskMeta(templateId, templateVersion, task, meta) {
         phase_id: task.phaseId,
         task_id: task.id,
         task_tag: task.tag,
-        source: 'manual',
+        source,
         updated_by: currentUser,
         updated_at: Math.floor(Date.now() / 1000),
     };
