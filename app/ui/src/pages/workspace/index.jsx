@@ -29,12 +29,12 @@ import FlowPanel from '../../components/FlowPanel';
 const POLL_MS = 30000;
 const RP_ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_rp_admin', 'rpc_admin'];
 
-const Overlay = styled.div`
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    overflow: auto;
-    padding: 16px 20px 40px;
+// Full flow shown in place of the panes, inside the Splunk content area (so the Splunk bar and
+// side navigation stay visible and nothing is covered).
+const FlowView = styled.div`
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 2px solid #2f7fd1;
     background: ${variables.backgroundColorPage};
 `;
 
@@ -156,6 +156,12 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const [updatedAt, setUpdatedAt] = useState(null);
     const [flowOpen, setFlowOpen] = useState(false);
+    useEffect(() => {
+        if (!flowOpen) return undefined;
+        const onKey = (e) => e.key === 'Escape' && setFlowOpen(false);
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [flowOpen]);
     const tiers = useTierChips();
     const templateRef = useRef(null);
 
@@ -262,11 +268,14 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 </div>
             )}
 
-            {plan && (
+            {plan && !flowOpen && (
                 <>
                     <div style={{ marginTop: 12 }}>
                         <StatusPane
-                            onOpenFlow={() => setFlowOpen(true)}
+                            onOpenFlow={() => {
+                                setFlowOpen(true);
+                                window.scrollTo(0, 0);
+                            }}
                             inv={inv}
                             plan={plan}
                             planMeta={planMeta}
@@ -297,14 +306,14 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 </>
             )}
             {flowOpen && plan && (
-                <Overlay role="dialog" aria-label="全体フロー図" onKeyDown={(e) => e.key === 'Escape' && setFlowOpen(false)}>
+                <FlowView role="region" aria-label="全体フロー図">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
                         <Button appearance="primary" label="← ワークスペースに戻る" onClick={() => setFlowOpen(false)} />
                         <Heading level={2} style={{ margin: 0 }}>
                             全体フロー図：{plan.rp.name}
                         </Heading>
                         <Muted>
-                            {inv.investigation_id} · {plan.done}/{plan.total} 完了 · タスクをクリックすると詳細、ワークスペースに戻ると選択したタスクが Next Action 欄に表示されます
+                            {inv.investigation_id} · {plan.done}/{plan.total} 完了 · タスクをクリックすると詳細、戻ると選択したタスクが作業ペインに表示されます（Esc で戻る）
                         </Muted>
                         <span style={{ flex: 1 }} />
                         <Button
@@ -315,7 +324,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         />
                     </div>
                     <FlowPanel plan={plan} metaByTask={meta} statusMode initialTaskId={task && task.id} onSelectTask={setSelectedTaskId} />
-                </Overlay>
+                </FlowView>
             )}
         </div>
     );
