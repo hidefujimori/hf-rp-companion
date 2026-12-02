@@ -27,8 +27,16 @@ Splunk Enterprise Security（ES 8.6 以降）の Response Plan を、アナリ�
 - **設定／診断**：ES・AI Toolkit・Cloud Connect・SOAR ペアリング・Second Opinion Triage の検出と、
   ログイン中ユーザーの権限チェック
 
-今後：AI Toolkit の `| ai` による AI 支援、
-SOAR 連携。
+- **App からのタスク操作**：開始・完了・再開・担当・タスクノートを、ES の Response タブと同じ API で ES に記録。
+  関連サーチ、SOAR アクション、Playbook もタスクから実行可能（SOAR の権限が必要）
+- **AI 支援**（AI Toolkit の `| ai`、任意）：RP の要約、Investigation に沿ったタスク解説、次の作業のおすすめと理由。
+  ボタンを押すまで何も送らず、回答には AI 生成の表示と送信内容を付け、App の KV に保存して再利用
+- **Second Opinion Triage 連携**（任意）：Investigation の Finding に対するトリアージ提案（判定・確信度・Urgency・
+  エスカレーション・戦術・説明・対応ガイド）を表示
+
+## 既知の問題
+
+- **Gemini を使う AI Toolkit の接続では AI 機能が失敗します。** エラーは `Error in 'ai' command: 'messages'` です（AI Toolkit 6.1.0 で確認。AI Toolkit の内部で、LLM へ送る前に失敗しています）。設定／診断の「AITK の接続名」で動作する接続（OpenAI など）を選び、「接続テスト」で確認してください。空欄の場合は AI Toolkit の既定の接続が使われるため、既定が Gemini の接続だと同じエラーになります。
 
 ## 表示言語
 

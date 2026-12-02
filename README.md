@@ -35,8 +35,24 @@ screen, and recording what was done is structured and quick.
 - **Settings / diagnostics**: detects ES, AI Toolkit, Cloud Connect, SOAR pairing and
   Second Opinion Triage, and checks the current user's permissions
 
-Planned: AI assistance
-through the AI Toolkit `| ai` command, and SOAR-backed actions.
+- **Task operations from the app**: start, end, reopen, owner and task notes are written to ES
+  through the same API as the ES Response tab; related searches, SOAR actions and playbooks can
+  be run from the task (SOAR rights required)
+- **AI assistance** (AI Toolkit `| ai`, optional): plan summary, task explanation for the
+  current investigation, and next-task suggestions with reasons. Nothing is sent until the user
+  asks; every answer is marked as AI-generated, shows exactly what was sent, and is cached in the
+  app's KV store
+- **Second Opinion Triage** (optional): triage suggestions for the investigation's findings
+  (disposition, confidence, urgency, escalation, tactic, explanation and guide)
+
+## Known issues
+
+- **AI Toolkit connections using Gemini fail** with `Error in 'ai' command: 'messages'`
+  (seen with AI Toolkit 6.1.0; the error is raised inside AI Toolkit before the request is
+  sent). In **Settings / Diagnostics**, choose a working connection (for example OpenAI) under
+  **AITK connection name** and check it with **Test connection**. When the field is blank, AI
+  Toolkit's default connection is used, which fails in the same way if it is a Gemini
+  connection.
 
 ## Language
 

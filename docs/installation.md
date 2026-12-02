@@ -35,6 +35,8 @@
 - **RP linter**: open once as an RP maintainer. This also stores plan quality and task counts used
   by the manager dashboard.
 - **Manager**: Dashboard Studio view built from Mission Control history.
+- **AI features (optional)**: an administrator chooses the AI Toolkit connection under
+  **AITK connection name** in Settings / Diagnostics, runs **Test connection**, and saves.
 
 ## Upgrade
 
@@ -53,4 +55,5 @@ stay in ES.
 | Workspace shows "この環境では App からタスクを操作できません" | The Mission Control task endpoint is not available for this ES version or user. Use **ES で開く**; see [ES API usage](es-api-usage.md) |
 | SOAR actions show "SOAR を実行する権限がありません" | The user needs the ES SOAR integration role (for example `es_soar_integration`) |
 | Manager dashboard is empty | Widen the time range; investigations are included when they were updated in the selected period. Open the RP linter once as an RP maintainer to store task counts |
+| AI features fail with `Error in 'ai' command: 'messages'` | Known issue with AI Toolkit connections that use Gemini (AI Toolkit 6.1.0). Choose another connection (for example OpenAI) under **AITK connection name** in Settings / Diagnostics and use **Test connection**. A blank name uses AI Toolkit's default connection |
 | Diagnostics: `mc_history` search returns 0 | The user's role cannot search the index, or there were no updates in the last 30 days |
