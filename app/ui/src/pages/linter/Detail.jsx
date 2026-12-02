@@ -1,4 +1,4 @@
-import { tx, DATE_LOCALE } from "../../lib/i18n";
+import { tx, txc, DATE_LOCALE } from "../../lib/i18n";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import Message from "@splunk/react-ui/Message";
@@ -206,7 +206,7 @@ export default function Detail({
             >
               <Button
                 appearance="primary"
-                label={tx("採用")}
+                label={txc("button", "採用")}
                 onClick={() => decide("accepted")}
               />
               {hasMeta && !editing && (
@@ -225,7 +225,7 @@ export default function Detail({
               )}
               <Button
                 appearance="secondary"
-                label={tx("却下")}
+                label={txc("button", "却下")}
                 onClick={() => decide("rejected")}
               />
               <Button
