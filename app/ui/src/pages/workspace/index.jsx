@@ -1,3 +1,5 @@
+import { tx, DATE_LOCALE, ensureLocale } from '../../lib/i18n';
+import { LangBar } from '../../components/LangSwitch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import layout from '@splunk/react-page';
 import styled from 'styled-components';
@@ -75,27 +77,27 @@ function InvestigationList({ onOpen }) {
         <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0 12px' }}>
                 <Select value={mine ? 'mine' : 'all'} onChange={(e, { value }) => setMine(value === 'mine')}>
-                    <Select.Option label="自分の担当" value="mine" />
-                    <Select.Option label="すべて（最新 100 件）" value="all" />
+                    <Select.Option label={tx('自分の担当')} value="mine" />
+                    <Select.Option label={tx('すべて（最新 100 件）')} value="all" />
                 </Select>
                 <div style={{ width: 220 }}>
-                    <Text value={id} placeholder="ES-00006 で直接開く" onChange={(e, { value }) => setId(value)} />
+                    <Text value={id} placeholder={tx('ES-00006 で直接開く')} onChange={(e, { value }) => setId(value)} />
                 </div>
-                <Button appearance="primary" label="開く" onClick={() => id.trim() && onOpen(id.trim())} />
+                <Button appearance="primary" label={tx('開く')} onClick={() => id.trim() && onOpen(id.trim())} />
             </div>
             {error && <Message type="error">{error}</Message>}
             {!rows && !error && <WaitSpinner size="medium" />}
-            {rows && rows.length === 0 && <Message type="info">該当する Investigation はありません。</Message>}
+            {rows && rows.length === 0 && <Message type="info">{tx('該当する Investigation はありません。')}</Message>}
             {rows && rows.length > 0 && (
                 <Table stripeRows>
                     <Table.Head>
                         <Table.HeadCell>ID</Table.HeadCell>
-                        <Table.HeadCell>名前</Table.HeadCell>
+                        <Table.HeadCell>{tx('名前')}</Table.HeadCell>
                         <Table.HeadCell>Urgency</Table.HeadCell>
-                        <Table.HeadCell>状態</Table.HeadCell>
-                        <Table.HeadCell>担当</Table.HeadCell>
+                        <Table.HeadCell>{tx('状態')}</Table.HeadCell>
+                        <Table.HeadCell>{tx('担当')}</Table.HeadCell>
                         <Table.HeadCell>Response Plan</Table.HeadCell>
-                        <Table.HeadCell>更新</Table.HeadCell>
+                        <Table.HeadCell>{tx('更新')}</Table.HeadCell>
                     </Table.Head>
                     <Table.Body>
                         {rows.map((r) => {
@@ -111,7 +113,7 @@ function InvestigationList({ onOpen }) {
                                     <Table.Cell>{r.owner}</Table.Cell>
                                     <Table.Cell>
                                         {rps.length === 0 ? (
-                                            <Chip tone="warn">未適用</Chip>
+                                            <Chip tone="warn">{tx('未適用')}</Chip>
                                         ) : (
                                             <div style={{ minWidth: 160 }}>
                                                 <Muted>
@@ -177,7 +179,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const refresh = useCallback(async () => {
         try {
             const r = await mc.investigation(idOrGuid);
-            if (!r) throw new Error(`${idOrGuid} が見つかりません`);
+            if (!r) throw new Error(tx('{0} が見つかりません', [idOrGuid]));
             setInv(r);
             setError(null);
             setUpdatedAt(new Date());
@@ -241,7 +243,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         const latest = await getTask(taskRef).catch(() => null);
         if (latest && (latest.status !== task.status || (latest.owner || '') !== (task.owner || ''))) {
             await refresh();
-            throw new Error(`他のユーザーがこのタスクを更新しました（現在：${latest.status}${latest.owner ? ` / ${latest.owner}` : ''}）。最新の状態を確認してから、もう一度操作してください。`);
+            throw new Error(tx('他のユーザーがこのタスクを更新しました（現在：{0}{1}）。最新の状態を確認してから、もう一度操作してください。', [latest.status, latest.owner ? ` / ${latest.owner}` : '']));
         }
         try {
             if (action === 'start') await startTask(taskRef);
@@ -309,21 +311,21 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         <div>
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <Button appearance="subtle" label="← 一覧" onClick={onBack} />
+                <Button appearance="subtle" label={tx('← 一覧')} onClick={onBack} />
                 <Heading level={1} style={{ margin: 0, fontSize: 20 }}>
-                    {inv.investigation_id}：{inv.name}
+                    {inv.investigation_id}{tx('：')}{inv.name}
                 </Heading>
                 <Chip>Urgency {inv.urgency}</Chip>
                 <Chip>{inv.status_name || inv.status}</Chip>
                 <Chip>{inv.disposition_name || inv.disposition}</Chip>
-                <Muted>担当 {inv.owner || '—'}</Muted>
+                <Muted>{tx('担当')} {inv.owner || '—'}</Muted>
                 <span style={{ flex: 1 }} />
                 <Chip tone="done">Core</Chip>
-                <Chip tone={tiers && tiers.ai ? 'done' : undefined}>AI{tiers && !tiers.ai ? '（なし）' : ''}</Chip>
-                <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? '（なし）' : ''}</Chip>
-                <Muted>{updatedAt ? `更新 ${updatedAt.toLocaleTimeString('ja-JP')}` : ''}</Muted>
-                <Button appearance="subtle" label="再読み込み" onClick={refresh} />
-                {tiers && tiers.soar && <Button appearance="secondary" label="Playbook を実行…" onClick={() => setAutoOpen(!autoOpen)} />}
+                <Chip tone={tiers && tiers.ai ? 'done' : undefined}>AI{tiers && !tiers.ai ? tx('（なし）') : ''}</Chip>
+                <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? tx('（なし）') : ''}</Chip>
+                <Muted>{updatedAt ? tx('更新 {0}', [updatedAt.toLocaleTimeString(DATE_LOCALE)]) : ''}</Muted>
+                <Button appearance="subtle" label={tx('再読み込み')} onClick={refresh} />
+                {tiers && tiers.soar && <Button appearance="secondary" label={tx('Playbook を実行…')} onClick={() => setAutoOpen(!autoOpen)} />}
             </div>
             {autoOpen && (
                 <AutomationPanel
@@ -332,11 +334,11 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                     onClose={() => setAutoOpen(false)}
                 />
             )}
-            {error && <Message type="warning">最新の状態を取得できませんでした：{error}</Message>}
+            {error && <Message type="warning">{tx('最新の状態を取得できませんでした：')}{error}</Message>}
 
             {!rp && (
                 <Message type="info">
-                    この Investigation には Response Plan が適用されていません。ES の Investigation 画面で RP を適用してください。
+                    {tx('この Investigation には Response Plan が適用されていません。ES の Investigation 画面で RP を適用してください。')}
                 </Message>
             )}
             {rp && (inv.response_plans || []).length > 1 && (
@@ -408,19 +410,19 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 </>
             )}
             {flowOpen && plan && (
-                <FlowView role="region" aria-label="全体フロー図">
+                <FlowView role="region" aria-label={tx('全体フロー図')}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
-                        <Button appearance="primary" label="← ワークスペースに戻る" onClick={() => setFlowOpen(false)} />
+                        <Button appearance="primary" label={tx('← ワークスペースに戻る')} onClick={() => setFlowOpen(false)} />
                         <Heading level={2} style={{ margin: 0 }}>
-                            全体フロー図：{plan.rp.name}
+                            {tx('全体フロー図：')}{plan.rp.name}
                         </Heading>
                         <Muted>
-                            {inv.investigation_id} · {plan.done}/{plan.total} 完了 · タスクをクリックすると詳細、戻ると選択したタスクが作業ペインに表示されます（Esc で戻る）
+                            {inv.investigation_id} · {plan.done}/{plan.total} {tx('完了 · タスクをクリックすると詳細、戻ると選択したタスクが作業ペインに表示されます（Esc で戻る）')}
                         </Muted>
                         <span style={{ flex: 1 }} />
                         <Button
                             appearance="subtle"
-                            label="別ページで開く"
+                            label={tx('別ページで開く')}
                             to={`flow?investigation=${encodeURIComponent(inv.investigation_id || inv.investigation_guid)}&rp=${rpIndex}`}
                             openInNewContext
                         />
@@ -472,7 +474,7 @@ function WorkspacePage() {
     // Opened from the ES analyst queue: ?finding=<event_id> -> parent investigation(s).
     useEffect(() => {
         if (!route.finding || route.investigation) return;
-        setResolveMsg({ type: 'info', text: 'ファインディングが含まれる Investigation を確認しています…' });
+        setResolveMsg({ type: 'info', text: tx('ファインディングが含まれる Investigation を確認しています…') });
         mc.finding(route.finding)
             .then(async (f) => {
                 const raw = f && f.parent_incidents;
@@ -484,32 +486,33 @@ function WorkspacePage() {
                     setResolveMsg(null);
                     setCandidates(await Promise.all(parents.map((g) => mc.investigation(g).catch(() => ({ investigation_guid: g })))));
                 } else {
-                    setResolveMsg({ type: 'warning', text: 'このファインディングはまだ Investigation に含まれていません。ES で Investigation を作成してから開いてください。' });
+                    setResolveMsg({ type: 'warning', text: tx('このファインディングはまだ Investigation に含まれていません。ES で Investigation を作成してから開いてください。') });
                 }
             })
-            .catch((e) => setResolveMsg({ type: 'error', text: `ファインディングを取得できません：${e.message}` }));
+            .catch((e) => setResolveMsg({ type: 'error', text: tx('ファインディングを取得できません：{0}', [e.message]) }));
     }, [route.finding]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!prefs) return <WaitSpinner size="medium" />;
 
     return (
         <Page>
+            <LangBar />
             {route.investigation ? (
                 <Investigation key={route.investigation} idOrGuid={route.investigation} prefs={prefs} onPrefs={onPrefs} roles={roles} onBack={back} />
             ) : (
                 <>
                     <Heading level={1} style={{ marginTop: 0 }}>
-                        ワークスペース
+                        {tx('ワークスペース')}
                     </Heading>
                     {resolveMsg && <Message type={resolveMsg.type}>{resolveMsg.text}</Message>}
                     {candidates && (
                         <div style={{ margin: '8px 0 16px' }}>
-                            <Muted>このファインディングは複数の Investigation に含まれています。開く Investigation を選んでください。</Muted>
+                            <Muted>{tx('このファインディングは複数の Investigation に含まれています。開く Investigation を選んでください。')}</Muted>
                             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                                 {candidates.map((c) => (
                                     <Button
                                         key={c.investigation_guid}
-                                        label={`${c.investigation_id || c.investigation_guid}${c.name ? `：${c.name}` : ''}`}
+                                        label={`${c.investigation_id || c.investigation_guid}${c.name ? `${tx('：')}${c.name}` : ''}`}
                                         onClick={() => open(c.investigation_id || c.investigation_guid)}
                                     />
                                 ))}
@@ -523,4 +526,4 @@ function WorkspacePage() {
     );
 }
 
-layout(<WorkspacePage />, { pageTitle: 'RP Companion - ワークスペース', navLayout: 'auto' });
+if (ensureLocale()) layout(<WorkspacePage />, { pageTitle: tx('RP Companion - ワークスペース'), navLayout: 'auto' });

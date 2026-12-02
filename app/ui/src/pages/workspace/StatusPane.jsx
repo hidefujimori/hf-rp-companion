@@ -1,3 +1,4 @@
+import { tx } from '../../lib/i18n';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { variables } from '@splunk/themes';
@@ -53,12 +54,12 @@ const TLText = styled.div`
 
 export function describeHistory(h) {
     const d = Array.isArray(h.short_description) ? h.short_description.join(' / ') : h.short_description;
-    return d || h.message || '更新';
+    return d || h.message || tx('更新');
 }
 
 function Timeline({ items }) {
-    if (!items) return <Muted>読み込み中…</Muted>;
-    if (!items.length) return <Muted>履歴はまだありません。</Muted>;
+    if (!items) return <Muted>{tx('読み込み中…')}</Muted>;
+    if (!items.length) return <Muted>{tx('履歴はまだありません。')}</Muted>;
     return (
         <TL>
             {items.map((h) => (
@@ -70,7 +71,7 @@ function Timeline({ items }) {
                 </TLItem>
             ))}
             <TLItem future>
-                <Muted>現在</Muted>
+                <Muted>{tx('現在')}</Muted>
             </TLItem>
         </TL>
     );
@@ -200,7 +201,7 @@ const TaskName = styled.div`
 
 function PhaseFlow({ phase, selectedTaskId, onSelectTask }) {
     const cols = flowColumns(phase.tasks);
-    if (!cols.length) return <Muted>このフェーズにはタスクがありません。</Muted>;
+    if (!cols.length) return <Muted>{tx('このフェーズにはタスクがありません。')}</Muted>;
     return (
         <Flow>
             {cols.map((col, i) => (
@@ -224,8 +225,8 @@ function PhaseFlow({ phase, selectedTaskId, onSelectTask }) {
                                     </TaskName>
                                     <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                                         <Chip tone={statusTone(t.status)}>{STATUS_LABEL[t.status] || t.status}</Chip>
-                                        {t.is_note_required && <Chip tone="warn">記録必須</Chip>}
-                                        {m.wait && m.wait.team && <Chip tone="warn">待ち：{m.wait.team}</Chip>}
+                                        {t.is_note_required && <Chip tone="warn">{tx('記録必須')}</Chip>}
+                                        {m.wait && m.wait.team && <Chip tone="warn">{tx('待ち：')}{m.wait.team}</Chip>}
                                         {t.owner && <Muted>{t.owner}</Muted>}
                                     </div>
                                 </TaskBox>
@@ -282,55 +283,55 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: 16 }}>{rp.name}</strong>
                 <Muted>
-                    {originLabel(rp.origin)} · v{rp.version ?? '?'} · 適用 {fmtTime(rp.create_time)}
+                    {originLabel(rp.origin)} · v{rp.version ?? '?'} {tx('· 適用')} {fmtTime(rp.create_time)}
                 </Muted>
                 <div style={{ flex: '0 0 160px' }}>
                     <ProgressBar done={plan.done} total={plan.total} />
                 </div>
                 <span>
-                    {plan.done}/{plan.total} 完了
+                    {plan.done}/{plan.total} {tx('完了')}
                 </span>
-                <Muted>経過 {fmtDuration(elapsed)}</Muted>
+                <Muted>{tx('経過')} {fmtDuration(elapsed)}</Muted>
             </div>
 
             <Section
-                title="概要"
+                title={tx('概要')}
                 open={sec.about}
                 onToggle={() => toggle('about')}
-                summary={purpose || (rp.description || '').split('\n')[0] || '説明なし'}
+                summary={purpose || (rp.description || '').split('\n')[0] || tx('説明なし')}
             >
                 {purpose && (
                     <div style={{ marginBottom: 8 }}>
-                        <Muted>目的（App で設定）</Muted>
+                        <Muted>{tx('目的（App で設定）')}</Muted>
                         <div>{purpose}</div>
                     </div>
                 )}
                 {rp.description ? (
                     <>
-                        <Muted>RP の説明（原文）</Muted>
+                        <Muted>{tx('RP の説明（原文）')}</Muted>
                         <RichText text={rp.description} />
                     </>
                 ) : (
-                    <Muted>この RP には説明がありません。RP リンターで目的を設定できます（ステップ 4）。</Muted>
+                    <Muted>{tx('この RP には説明がありません。RP リンターで目的を設定できます（ステップ 4）。')}</Muted>
                 )}
             </Section>
 
             <Section
-                title="タイムライン"
+                title={tx('タイムライン')}
                 open={sec.timeline}
                 onToggle={() => toggle('timeline')}
-                summary={latest ? `最新：${fmtTime(latest._time)} ${describeHistory(latest)}` : '履歴なし'}
-                right={<Button appearance="subtle" label="報告書ドラフト（P4）" disabled />}
+                summary={latest ? tx('最新：{0} {1}', [fmtTime(latest._time), describeHistory(latest)]) : tx('履歴なし')}
+                right={<Button appearance="subtle" label={tx('報告書ドラフト（P4）')} disabled />}
             >
                 <Timeline items={history} />
             </Section>
 
             <Section
-                title="フェーズと進捗"
+                title={tx('フェーズと進捗')}
                 open={sec.phase}
                 onToggle={() => toggle('phase')}
-                summary={curPhase ? `現在：${curPhase.name}（${curPhase.done}/${curPhase.total}）` : ''}
-                right={<Button appearance="subtle" label="全体フロー図を開く" onClick={onOpenFlow} />}
+                summary={curPhase ? tx('現在：{0}（{1}/{2}）', [curPhase.name, curPhase.done, curPhase.total]) : ''}
+                right={<Button appearance="subtle" label={tx('全体フロー図を開く')} onClick={onOpenFlow} />}
             >
                 <PhaseRow ref={rowRef} onScroll={measureJoin}>
                     {plan.phases.map((ph) => (
@@ -346,13 +347,13 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                         >
                             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                                 <strong style={{ fontSize: 13 }}>{ph.name}</strong>
-                                {ph.id === plan.currentPhaseId && <Chip tone="active">現在</Chip>}
+                                {ph.id === plan.currentPhaseId && <Chip tone="active">{tx('現在')}</Chip>}
                             </div>
                             <div style={{ margin: '6px 0 4px' }}>
                                 <ProgressBar done={ph.done} total={ph.total} />
                             </div>
                             <Muted>
-                                {ph.done}/{ph.total} 完了{ph.noteRequired ? ` · 記録必須 ${ph.noteRequired}` : ''}
+                                {ph.done}/{ph.total} {tx('完了')}{ph.noteRequired ? tx(' · 記録必須 {0}', [ph.noteRequired]) : ''}
                             </Muted>
                         </PhaseCard>
                     ))}
@@ -363,7 +364,7 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                     <FlowBox first={plan.phases[0] && plan.phases[0].id === selPhase.id}>
                         <PhaseFlow phase={selPhase} selectedTaskId={selectedTaskId} onSelectTask={onSelectTask} />
                         <div style={{ marginTop: 8 }}>
-                            <Muted>縦に並ぶタスクは並行実施可 · ◇ は条件付き · オレンジ破線は他チーム待ち（App のメタデータで定義）</Muted>
+                            <Muted>{tx('縦に並ぶタスクは並行実施可 · ◇ は条件付き · オレンジ破線は他チーム待ち（App のメタデータで定義）')}</Muted>
                         </div>
                     </FlowBox>
                     </FlowWrap>

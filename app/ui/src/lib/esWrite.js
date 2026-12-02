@@ -1,3 +1,4 @@
+import { tx } from './i18n';
 // Writes to ES (Mission Control) – the same calls the ES "Response" tab makes, so the
 // investigation history (mc_history) records exactly what it records for the ES UI.
 // Design: claude/07_write_back_design.md
@@ -61,7 +62,7 @@ export function recordToNote(task, fields, values, memo, criteria, checked) {
     });
     if (criteria && criteria.length) {
         lines.push('');
-        lines.push('**完了条件**');
+        lines.push(tx('**完了条件**'));
         criteria.forEach((c) => lines.push(`- [${checked.has(c.id) ? 'x' : ' '}] ${c.label}`));
     }
     if (String(memo || '').trim()) {
@@ -69,15 +70,15 @@ export function recordToNote(task, fields, values, memo, criteria, checked) {
         lines.push(String(memo).trim());
     }
     lines.push('');
-    lines.push('_RP Companion から記録_');
-    return { title: `記録（RP Companion）`, content: lines.join('\n').slice(0, 10000) };
+    lines.push(tx('_RP Companion から記録_'));
+    return { title: tx('記録（RP Companion）'), content: lines.join('\n').slice(0, 10000) };
 }
 
 // Turns a Mission Control error into a readable message.
 export function explainError(e) {
     const m = String((e && e.message) || e || '');
-    if (/note is required/i.test(m)) return 'このタスクは記録（タスクノート）が必須です。記録を ES に保存してから完了してください。';
-    if (/Invalid task status transition/i.test(m)) return `この状態からは操作できません（${m}）。画面を再読み込みしてください。`;
-    if (/403|permission|forbidden/i.test(m)) return `権限がありません（${m}）。ES でタスクを操作できる権限が必要です。`;
+    if (/note is required/i.test(m)) return tx('このタスクは記録（タスクノート）が必須です。記録を ES に保存してから完了してください。');
+    if (/Invalid task status transition/i.test(m)) return tx('この状態からは操作できません（{0}）。画面を再読み込みしてください。', [m]);
+    if (/403|permission|forbidden/i.test(m)) return tx('権限がありません（{0}）。ES でタスクを操作できる権限が必要です。', [m]);
     return m;
 }

@@ -1,15 +1,16 @@
+import { tx } from '../../lib/i18n';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
 
-export const STATUS_LABEL = { accepted: '採用', edited: '編集して採用', rejected: '却下' };
+export const STATUS_LABEL = { accepted: tx('採用'), edited: tx('編集して採用'), rejected: tx('却下') };
 
 export const SEV_COLOR = { high: '#c62828', medium: '#b26b00', low: '#6b7280' };
 
 export const APPLY_NOTE = {
-    meta: 'App のメタデータに反映（ワークスペースにすぐ表示）',
-    structural: 'ES の RP 編集画面で反映が必要（draft 版の自動保存は次期）',
-    manual: '担当者が手で対応',
-    plan_purpose: 'RP の目的を App に保存',
+    meta: tx('App のメタデータに反映（ワークスペースにすぐ表示）'),
+    structural: tx('ES の RP 編集画面で反映が必要（draft 版の自動保存は次期）'),
+    manual: tx('担当者が手で対応'),
+    plan_purpose: tx('RP の目的を App に保存'),
 };
 
 export const Sev = styled.span`

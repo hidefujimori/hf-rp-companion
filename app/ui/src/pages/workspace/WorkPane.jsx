@@ -1,3 +1,4 @@
+import { tx, DATE_LOCALE } from '../../lib/i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
@@ -56,7 +57,7 @@ function searchURL(spl) {
     return createURL('/app/rp_companion/search', { q: spl.trim().startsWith('|') ? spl : `search ${spl}` });
 }
 
-const ACTION_LABEL = { start: '開始', end: '完了', reopen: '再開' };
+const ACTION_LABEL = { start: tx('開始'), end: tx('完了'), reopen: tx('再開') };
 
 // Start / end / reopen and owner, written to ES with the same API as the ES Response tab.
 function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, notes }) {
@@ -75,7 +76,7 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
         setMsg(null);
         try {
             await onTaskAction(action, extra);
-            setMsg({ type: 'success', text: action === 'owner' ? `担当を ${extra} にしました。` : `${ACTION_LABEL[action]}しました（ES に記録済み）。` });
+            setMsg({ type: 'success', text: action === 'owner' ? tx('担当を {0} にしました。', [extra]) : tx('{0}しました（ES に記録済み）。', [ACTION_LABEL[action]]) });
             setConfirmEnd(false);
         } catch (e) {
             setMsg({ type: 'error', text: e.message });
@@ -99,9 +100,9 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
     if (canWrite === false) {
         return (
             <div style={{ marginTop: 16 }}>
-                <Button appearance="primary" label="ES で開いて開始・完了する" to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
+                <Button appearance="primary" label={tx('ES で開いて開始・完了する')} to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
                 <div style={{ marginTop: 4 }}>
-                    <Muted>この環境では App からタスクを操作できません（ES のバージョンまたは権限）。ES の画面で操作してください。</Muted>
+                    <Muted>{tx('この環境では App からタスクを操作できません（ES のバージョンまたは権限）。ES の画面で操作してください。')}</Muted>
                 </div>
             </div>
         );
@@ -111,32 +112,32 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
         <div style={{ marginTop: 16 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 {actions.includes('start') && (
-                    <Button appearance="primary" label={task.status === 'Reopened' ? '開始（再開後）' : '開始'} onClick={() => run('start')} disabled={busy || canWrite == null} />
+                    <Button appearance="primary" label={task.status === 'Reopened' ? tx('開始（再開後）') : tx('開始')} onClick={() => run('start')} disabled={busy || canWrite == null} />
                 )}
                 {actions.includes('end') && (
-                    <Button appearance="primary" label="完了" onClick={onEnd} disabled={busy || needsNote || notes == null || canWrite == null} />
+                    <Button appearance="primary" label={tx('完了')} onClick={onEnd} disabled={busy || needsNote || notes == null || canWrite == null} />
                 )}
-                {actions.includes('reopen') && <Button appearance="secondary" label="再開" onClick={() => run('reopen')} disabled={busy || canWrite == null} />}
+                {actions.includes('reopen') && <Button appearance="secondary" label={tx('再開')} onClick={() => run('reopen')} disabled={busy || canWrite == null} />}
                 {task.status !== 'Ended' && task.owner !== currentUser && (
-                    <Button appearance="secondary" label="自分が担当する" onClick={() => run('owner', currentUser)} disabled={busy || canWrite == null} />
+                    <Button appearance="secondary" label={tx('自分が担当する')} onClick={() => run('owner', currentUser)} disabled={busy || canWrite == null} />
                 )}
                 <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                     <span style={{ width: 150 }}>
-                        <Text value={owner} placeholder="担当を変更（ユーザー名）" onChange={(e, { value }) => setOwnerText(value)} />
+                        <Text value={owner} placeholder={tx('担当を変更（ユーザー名）')} onChange={(e, { value }) => setOwnerText(value)} />
                     </span>
-                    <Button appearance="subtle" label="変更" onClick={() => owner.trim() && run('owner', owner.trim())} disabled={busy || !owner.trim() || canWrite == null} />
+                    <Button appearance="subtle" label={tx('変更')} onClick={() => owner.trim() && run('owner', owner.trim())} disabled={busy || !owner.trim() || canWrite == null} />
                 </span>
-                <Button appearance="subtle" label="ES で開く" to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
+                <Button appearance="subtle" label={tx('ES で開く')} to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
             </div>
             {needsNote && task.status === 'Started' && (
-                <Message type="warning">記録必須のタスクです。右の記録欄で「ES のタスクノートに保存」をしてから完了してください。</Message>
+                <Message type="warning">{tx('記録必須のタスクです。右の記録欄で「ES のタスクノートに保存」をしてから完了してください。')}</Message>
             )}
             {confirmEnd && (
                 <Message type="warning">
-                    未チェックの完了条件が {unchecked.length} 件あります（{unchecked.map((c) => c.label).join('、')}）。
+                    {tx('未チェックの完了条件が {0} 件あります（{1}）。', [unchecked.length, unchecked.map((c) => c.label).join(tx('、'))])}
                     <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}>
-                        <Button appearance="destructive" label="このまま完了" onClick={() => run('end')} disabled={busy} />
-                        <Button appearance="subtle" label="やめる" onClick={() => setConfirmEnd(false)} />
+                        <Button appearance="destructive" label={tx('このまま完了')} onClick={() => run('end')} disabled={busy} />
+                        <Button appearance="subtle" label={tx('やめる')} onClick={() => setConfirmEnd(false)} />
                     </span>
                 </Message>
             )}
@@ -144,8 +145,8 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
             <div style={{ marginTop: 4 }}>
                 <Muted>
                     {canWrite == null
-                        ? 'ES への書き込み可否を確認しています…'
-                        : '操作は ES の Response タブと同じ API で ES に記録されます（どちらの画面からでも操作できます）。'}
+                        ? tx('ES への書き込み可否を確認しています…')
+                        : tx('操作は ES の Response タブと同じ API で ES に記録されます（どちらの画面からでも操作できます）。')}
                 </Muted>
             </div>
         </div>
@@ -155,13 +156,13 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
 function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes, soarAvailable, onSaveNote }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => setEditing(false), [task && task.id]);
-    if (!task) return <Message type="success">すべてのタスクが完了しています。</Message>;
+    if (!task) return <Message type="success">{tx('すべてのタスクが完了しています。')}</Message>;
     const m = task.meta || {};
     const steps = Array.isArray(m.steps) && m.steps.length ? m.steps : stepsFromDescription(task.description);
     const criteria = Array.isArray(m.completion_criteria) ? m.completion_criteria : [];
     const checked = new Set((record && record.criteria_checked) || []);
     const sug = task.suggestions || {};
-    const searches = [...(sug.searches || []).map((s) => ({ label: s.name || s.description || 'サーチ', spl: s.spl || s.search || s.query || '' })), ...((m.related_spl || []))].filter((s) => s.spl);
+    const searches = [...(sug.searches || []).map((s) => ({ label: s.name || s.description || tx('サーチ'), spl: s.spl || s.search || s.query || '' })), ...((m.related_spl || []))].filter((s) => s.spl);
     const actions = sug.actions || [];
     const playbooks = sug.playbooks || [];
     const idx = plan.tasks.findIndex((t) => t.id === task.id);
@@ -169,13 +170,13 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
     return (
         <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Chip tone={isNext ? 'active' : undefined}>{isNext ? 'Next Action' : '選択中のタスク'}</Chip>
+                <Chip tone={isNext ? 'active' : undefined}>{isNext ? 'Next Action' : tx('選択中のタスク')}</Chip>
                 <Muted>
                     {task.phaseName} · {idx + 1}/{plan.tasks.length}
                 </Muted>
                 <span style={{ flex: 1 }} />
-                <Button appearance="subtle" label="← 前" onClick={onPrev} disabled={idx <= 0} />
-                <Button appearance="subtle" label="次 →" onClick={onNext} disabled={idx >= plan.tasks.length - 1} />
+                <Button appearance="subtle" label={tx('← 前')} onClick={onPrev} disabled={idx <= 0} />
+                <Button appearance="subtle" label={tx('次 →')} onClick={onNext} disabled={idx >= plan.tasks.length - 1} />
             </div>
             <h2 style={{ margin: '6px 0', fontSize: 18 }}>
                 {m.condition ? '◇ ' : ''}
@@ -183,23 +184,23 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
             </h2>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Chip tone={statusTone(task.status)}>{STATUS_LABEL[task.status] || task.status}</Chip>
-                {task.is_note_required && <Chip tone="warn">記録必須</Chip>}
-                {m.role && <Chip>推奨ロール：{m.role}</Chip>}
-                {m.est_minutes ? <Chip>目安 {m.est_minutes} 分</Chip> : null}
-                {task.owner && <Muted>担当 {task.owner}</Muted>}
-                {task.start_time ? <Muted>開始 {fmtTime(task.start_time)}</Muted> : null}
-                {task.status === DONE && <Muted>所要 {fmtDuration(task.total_time_taken)}</Muted>}
+                {task.is_note_required && <Chip tone="warn">{tx('記録必須')}</Chip>}
+                {m.role && <Chip>{tx('推奨ロール：')}{m.role}</Chip>}
+                {m.est_minutes ? <Chip>{tx('目安')} {m.est_minutes} {tx('分')}</Chip> : null}
+                {task.owner && <Muted>{tx('担当')} {task.owner}</Muted>}
+                {task.start_time ? <Muted>{tx('開始')} {fmtTime(task.start_time)}</Muted> : null}
+                {task.status === DONE && <Muted>{tx('所要')} {fmtDuration(task.total_time_taken)}</Muted>}
             </div>
             {m.condition && m.condition.text && (
-                <Message type="info">条件：{m.condition.text}</Message>
+                <Message type="info">{tx('条件：')}{m.condition.text}</Message>
             )}
             {m.wait && m.wait.team && (
                 <Message type="warning">
-                    {m.wait.team} の対応待ち{m.wait.release_condition ? `（解除条件：${m.wait.release_condition}）` : ''}
+                    {tx('{0} の対応待ち', [m.wait.team])}{m.wait.release_condition ? tx('（解除条件：{0}）', [m.wait.release_condition]) : ''}
                 </Message>
             )}
 
-            <H>手順</H>
+            <H>{tx('手順')}</H>
             {steps.length ? (
                 <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6 }}>
                     {steps.map((s, i) => (
@@ -210,12 +211,12 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                     ))}
                 </ol>
             ) : (
-                <Muted>手順は登録されていません。</Muted>
+                <Muted>{tx('手順は登録されていません。')}</Muted>
             )}
 
             {criteria.length > 0 && (
                 <>
-                    <H>完了条件</H>
+                    <H>{tx('完了条件')}</H>
                     {criteria.map((c) => (
                         <div key={c.id}>
                             <Switch
@@ -233,7 +234,7 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
 
             {searches.length > 0 && (
                 <>
-                    <H>関連サーチ</H>
+                    <H>{tx('関連サーチ')}</H>
                     {searches.map((sr, i) => (
                         // eslint-disable-next-line react/no-array-index-key
                         <SearchRunner key={`${task.id}:${i}`} search={sr} onSaveNote={onSaveNote} canWrite={canWrite} />
@@ -243,7 +244,7 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
 
             {(actions.length > 0 || playbooks.length > 0) && (
                 <>
-                    <H>SOAR{soarAvailable === 'ok' ? '' : soarAvailable === 'forbidden' ? '（SOAR を実行する権限がありません。ES の SOAR 連携ロールが必要です）' : '（SOAR 未接続のため実行できません）'}</H>
+                    <H>SOAR{soarAvailable === 'ok' ? '' : soarAvailable === 'forbidden' ? tx('（SOAR を実行する権限がありません。ES の SOAR 連携ロールが必要です）') : tx('（SOAR 未接続のため実行できません）')}</H>
                     {actions.map((a) => (
                         <ActionRunner key={`${task.id}:${a.id}`} inv={inv} action={a} soarAvailable={soarAvailable === 'ok'} />
                     ))}
@@ -264,7 +265,7 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
             />
             {canEditMeta && (
                 <div style={{ marginTop: 8 }}>
-                    <Button appearance="secondary" label={editing ? 'メタデータ編集を閉じる' : 'メタデータを編集'} onClick={() => setEditing(!editing)} />
+                    <Button appearance="secondary" label={editing ? tx('メタデータ編集を閉じる') : tx('メタデータを編集')} onClick={() => setEditing(!editing)} />
                 </div>
             )}
             {editing && <MetaEditor plan={plan} task={task} onSaved={onMetaSaved} />}
@@ -304,9 +305,9 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
         setBusy(true);
         try {
             await onSave({ values, memo });
-            setMsg({ type: 'success', text: `保存しました（${new Date().toLocaleTimeString('ja-JP')}）` });
+            setMsg({ type: 'success', text: tx('保存しました（{0}）', [new Date().toLocaleTimeString(DATE_LOCALE)]) });
         } catch (e) {
-            setMsg({ type: 'error', text: `保存できませんでした：${e.message}` });
+            setMsg({ type: 'error', text: tx('保存できませんでした：{0}', [e.message]) });
         }
         setBusy(false);
     };
@@ -317,9 +318,9 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
             const crit = Array.isArray(m.completion_criteria) ? m.completion_criteria : [];
             const note = recordToNote(task, fields, values, memo, crit, new Set((record && record.criteria_checked) || []));
             await onSaveToES({ values, memo }, note);
-            setMsg({ type: 'success', text: `ES のタスクノートに保存しました（${new Date().toLocaleTimeString('ja-JP')}）` });
+            setMsg({ type: 'success', text: tx('ES のタスクノートに保存しました（{0}）', [new Date().toLocaleTimeString(DATE_LOCALE)]) });
         } catch (e) {
-            setMsg({ type: 'error', text: `ES に保存できませんでした：${e.message}` });
+            setMsg({ type: 'error', text: tx('ES に保存できませんでした：{0}', [e.message]) });
         }
         setBusy(false);
     };
@@ -328,7 +329,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
     return (
         <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <strong>記録</strong>
+                <strong>{tx('記録')}</strong>
                 <Muted>{task.name}</Muted>
             </div>
             {fields.length > 0 ? (
@@ -349,22 +350,22 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
                 </div>
             ) : (
                 <div style={{ marginTop: 6 }}>
-                    <Muted>このタスクには記録テンプレートがありません（メタデータで追加、またはリンターで提案予定）。</Muted>
+                    <Muted>{tx('このタスクには記録テンプレートがありません（メタデータで追加、またはリンターで提案予定）。')}</Muted>
                 </div>
             )}
             <div style={{ marginTop: 10 }}>
-                <Muted>メモ</Muted>
+                <Muted>{tx('メモ')}</Muted>
                 <TextArea rowsMin={5} rowsMax={16} value={memo} onChange={(e, { value }) => setMemo(value)} />
             </div>
             {task.is_note_required && missing.length > 0 && (
-                <Message type="warning">記録必須のタスクです。未入力：{missing.map((f) => f.label).join('、')}</Message>
+                <Message type="warning">{tx('記録必須のタスクです。未入力：')}{missing.map((f) => f.label).join(tx('、'))}</Message>
             )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-                <Button appearance="primary" label="保存" onClick={save} disabled={busy} />
-                <Button appearance="secondary" label="AIで項目に整理（P4）" disabled />
+                <Button appearance="primary" label={tx('保存')} onClick={save} disabled={busy} />
+                <Button appearance="secondary" label={tx('AIで項目に整理（P4）')} disabled />
                 <Button
                     appearance="secondary"
-                    label="ES のタスクノートに保存"
+                    label={tx('ES のタスクノートに保存')}
                     onClick={saveToES}
                     disabled={busy || !canWrite || (!memo.trim() && !Object.values(values).some((v) => String(v || '').trim()))}
                 />
@@ -372,16 +373,16 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
             {msg && <Message type={msg.type}>{msg.text}</Message>}
             <div style={{ marginTop: 6 }}>
                 <Muted>
-                    「保存」は App 内の下書き、「ES のタスクノートに保存」は ES の記録になります（ES の Response タブにも表示）。
-                    {record && record.updated_by ? ` 最終更新：${record.updated_by} ${fmtTime(record.updated_at)}` : ''}
-                    {record && record.es_sync && record.es_sync.status === 'synced' ? ` · ES 保存済み ${fmtTime(record.es_sync.synced_at)}` : ''}
+                    {tx('「保存」は App 内の下書き、「ES のタスクノートに保存」は ES の記録になります（ES の Response タブにも表示）。')}
+                    {record && record.updated_by ? tx(' 最終更新：{0} {1}', [record.updated_by, fmtTime(record.updated_at)]) : ''}
+                    {record && record.es_sync && record.es_sync.status === 'synced' ? tx(' · ES 保存済み {0}', [fmtTime(record.es_sync.synced_at)]) : ''}
                 </Muted>
             </div>
             <div style={{ marginTop: 10 }}>
-                <strong style={{ fontSize: 13 }}>ES のタスクノート（{notes == null ? '読み込み中' : `${esNotes.length} 件`}）</strong>
+                <strong style={{ fontSize: 13 }}>{tx('ES のタスクノート（{0}）', [notes == null ? tx('読み込み中') : tx('{0} 件', [esNotes.length])])}</strong>
                 {esNotes.length === 0 && (
                     <div>
-                        <Muted>まだありません。</Muted>
+                        <Muted>{tx('まだありません。')}</Muted>
                     </div>
                 )}
                 {[...esNotes]
@@ -389,7 +390,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
                     .map((n) => (
                         <div key={n.id} style={{ borderTop: '1px solid rgba(127,127,127,.25)', padding: '6px 0', fontSize: 12 }}>
                             <div>
-                                <strong>{n.title || '（無題）'}</strong>{' '}
+                                <strong>{n.title || tx('（無題）')}</strong>{' '}
                                 <Muted>
                                     {authorName(n)} {fmtTime(n.create_time)}
                                 </Muted>
@@ -421,13 +422,13 @@ function ContextBanner({ task, isNext, nextTask, currentPhase, onBackToNext }) {
             }}
         >
             <span style={{ fontWeight: 600 }}>
-                {otherPhase ? `「${task.phaseName}」を表示中（現在のフェーズは「${currentPhase.name}」）` : '次にやるタスク以外を表示中'}
+                {otherPhase ? tx('「{0}」を表示中（現在のフェーズは「{1}」）', [task.phaseName, currentPhase.name]) : tx('次にやるタスク以外を表示中')}
             </span>
             <Muted>
-                進行中：{nextTask.name}（{STATUS_LABEL[nextTask.status] || nextTask.status}）
+                {tx('進行中：')}{tx('{0}（{1}）', [nextTask.name, STATUS_LABEL[nextTask.status] || nextTask.status])}
             </Muted>
             <span style={{ flex: 1 }} />
-            <Button appearance="primary" label="進行中のタスクに戻る" onClick={onBackToNext} />
+            <Button appearance="primary" label={tx('進行中のタスクに戻る')} onClick={onBackToNext} />
         </div>
     );
 }
@@ -486,7 +487,7 @@ export default function WorkPane(props) {
                 {!stacked && <Handle
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="記録欄の幅を調整（左右キー）"
+                    aria-label={tx('記録欄の幅を調整（左右キー）')}
                     tabIndex={0}
                     onMouseDown={onMouseDown}
                     onKeyDown={onKey}

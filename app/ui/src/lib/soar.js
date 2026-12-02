@@ -1,3 +1,4 @@
+import { tx } from './i18n';
 // SOAR actions and playbooks run through Mission Control – the same calls the ES Response
 // tab makes (results appear in the investigation's automation history in ES).
 // Verified on ES 8.8 / Mission Control 6.8 with a paired SOAR. Internal API: keep it here only.
@@ -27,11 +28,11 @@ export async function resolveAction(sug) {
         .map((x) => x.trim());
     const action = sug.type || actName;
     const app = cat.apps.find((a) => a.name === appName) || cat.apps.find((a) => a.id === sug.app_id);
-    if (!app) return { error: `SOAR にアプリ「${appName || sug.app_id}」がありません`, action };
+    if (!app) return { error: tx('SOAR にアプリ「{0}」がありません', [appName || sug.app_id]), action };
     const def = cat.actions.find((a) => a.app === app.id && a.action === action);
-    if (!def) return { error: `アプリ「${app.name}」にアクション「${action}」がありません`, action, app };
+    if (!def) return { error: tx('アプリ「{0}」にアクション「{1}」がありません', [app.name, action]), action, app };
     const assets = cat.assets.filter((a) => a.app === app.id);
-    if (!assets.length) return { error: `アプリ「${app.name}」のアセットが SOAR に設定されていません`, action, app, def };
+    if (!assets.length) return { error: tx('アプリ「{0}」のアセットが SOAR に設定されていません', [app.name]), action, app, def };
     const asset = assets.find((a) => a.id === sug.asset) || assets[0];
     return { action, app, def, assets, asset };
 }
@@ -50,7 +51,7 @@ export async function runAction(guid, action, parameters, resolved) {
         targets: [{ app_id: appId, assets: [assetId], parameters }],
     };
     const r = await restPostJSON(`${P}/action_run`, body, { ns: MC_NS });
-    if (!r || !r.action_run_id) throw new Error((r && r.message) || 'アクションを開始できませんでした');
+    if (!r || !r.action_run_id) throw new Error((r && r.message) || tx('アクションを開始できませんでした'));
     return r.action_run_id;
 }
 
@@ -69,7 +70,7 @@ export async function runPlaybook(guid, playbook) {
     const body = { playbook_id: playbook.playbook_id || `${repo}/${name}`, playbook_name: name, run: true, repo, investigation_id_list: [guid] };
     const r = await restPostJSON(`${P}/playbook_run`, body, { ns: MC_NS });
     const first = Array.isArray(r) ? r[0] : r;
-    if (!first || !first.playbook_run_id) throw new Error((first && first.message) || 'Playbook を開始できませんでした');
+    if (!first || !first.playbook_run_id) throw new Error((first && first.message) || tx('Playbook を開始できませんでした'));
     return Number(first.playbook_run_id);
 }
 
@@ -106,5 +107,5 @@ export async function waitFor(getter, id, onTick) {
         // eslint-disable-next-line no-await-in-loop
         await new Promise((r) => setTimeout(r, 3000));
     }
-    return { status: 'running', message: 'まだ実行中です。ES の Automation タブで結果を確認できます。' };
+    return { status: 'running', message: tx('まだ実行中です。ES の Automation タブで結果を確認できます。') };
 }

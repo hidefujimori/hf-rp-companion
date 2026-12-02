@@ -3,6 +3,8 @@
 
 [phase:<category>]
 label = <string>
+label_en = <string>
+* English label, shown when the UI is in English. Falls back to label.
 * Display name of the phase category.
 keywords = <comma-separated list>
 * Substrings of a phase name that map it to this category (case-insensitive).
@@ -13,6 +15,8 @@ required = <boolean>
 
 [kind:<name>]
 label = <string>
+label_en = <string>
+* English label, shown when the UI is in English. Falls back to label.
 keywords = <comma-separated list>
 * Substrings of a task name or description that classify the task.
 phases = <comma-separated list of phase categories>
@@ -22,7 +26,11 @@ est_minutes = <integer>
 action = <boolean>
 * True for tasks that change something (containment, recovery, records); used by R-10 and R-20.
 criteria = <comma-separated list>
+criteria_en = <comma-separated list>
+* English criteria, shown when the UI is in English. Falls back to criteria.
 record_fields = <comma-separated list of key:label:type[:required]>
+record_fields_en = <comma-separated list of key:label:type[:required]>
+* English record fields, shown when the UI is in English. Falls back to record_fields.
 soar_actions = <comma-separated list>
 spl = <string>
 priority = <integer>

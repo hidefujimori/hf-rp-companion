@@ -1,3 +1,4 @@
+import { tx } from '../../lib/i18n';
 // Shared building blocks for the workspace page.
 import React from 'react';
 import styled, { css } from 'styled-components';
@@ -49,7 +50,7 @@ export const Chip = styled.span`
         `}
 `;
 
-export const STATUS_LABEL = { Ended: '完了', Started: '対応中', Pending: '未着手', Reopened: '再開' };
+export const STATUS_LABEL = { Ended: tx('完了'), Started: tx('対応中'), Pending: tx('未着手'), Reopened: tx('再開') };
 export const statusTone = (s) => (s === 'Ended' ? 'done' : s === 'Started' ? 'active' : undefined);
 
 const SectionHead = styled.button`

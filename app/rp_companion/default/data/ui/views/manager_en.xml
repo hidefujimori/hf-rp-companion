@@ -1,0 +1,383 @@
+<dashboard version="2">
+  <label>Manager</label>
+  <description>Progress, stalls and workload by owner</description>
+  <definition><![CDATA[
+{
+  "title": "Manager: progress and stalls",
+  "description": "RP Companion – progress, stalls and owner workload for SOC managers",
+  "inputs": {
+    "input_tr": {
+      "type": "input.timerange",
+      "title": "Period (investigations updated in this period)",
+      "options": {
+        "token": "tr",
+        "defaultValue": "-1y@d,now"
+      }
+    }
+  },
+  "dataSources": {
+    "ds_inv": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations` | where is_closed=0",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_tasks": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_task_state(2)`",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_kpi_open": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| stats count"
+      }
+    },
+    "ds_kpi_rp": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| where rp_count>0 | stats count"
+      }
+    },
+    "ds_kpi_norp": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_inv",
+        "query": "| where rp_count=0 | stats count"
+      }
+    },
+    "ds_kpi_done": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where status=\"Ended\" | stats count"
+      }
+    },
+    "ds_kpi_stalled": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where stalled=1 | stats count"
+      }
+    },
+    "ds_kpi_avg": {
+      "type": "ds.chain",
+      "options": {
+        "extend": "ds_tasks",
+        "query": "| where status=\"Ended\" | stats avg(total_time_taken) as avg | eval avg=round(coalesce(avg,0)/60, 1)"
+      }
+    },
+    "ds_progress": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations`\n| where is_closed=0\n| join type=left max=1 investigation_guid [ search `rpc_task_state(2)` | stats sum(eval(if(status=\"Ended\",1,0))) as done sum(eval(if(status=\"Started\",1,0))) as active sum(stalled) as stalled by investigation_guid ]\n| eval rp_plan_id=mvindex(rp_plan_id, 0)\n| lookup rpc_plan_meta_lookup plan_id as rp_plan_id OUTPUT plan_name task_count lint_grade\n| fillnull value=0 done active stalled\n| eval progress=if(rp_count>0 AND task_count>0, round(done/task_count*100, 0).\"%\", \"—\"), rp=if(rp_count>0, coalesce(plan_name, \"(unknown)\"), \"Not applied\"), tasks=if(rp_count>0, done.\"/\".coalesce(task_count, \"?\"), \"—\"), urgency_rank=case(urgency=\"critical\",1,urgency=\"high\",2,urgency=\"medium\",3,urgency=\"low\",4,true(),5), updated=strftime(updated, \"%m/%d %H:%M\")\n| sort urgency_rank, - stalled, investigation_id\n| table investigation_id name owner urgency status_name rp lint_grade tasks progress active stalled updated\n| rename investigation_id as ID, name as Name, owner as Owner, urgency as Urgency, status_name as Status, rp as \"Response Plan\", lint_grade as \"RP quality\", tasks as \"Done/Total\", progress as Progress, active as \"In progress\", stalled as Stalled, updated as Updated",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_stalled": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_task_state(2)`\n| where stalled=1\n| eval Elapsed=elapsed_min.\" min\", Target=est_minutes.\" min\"\n| sort - elapsed_min\n| table investigation_id task_name owner Elapsed Target\n| rename investigation_id as ID, task_name as Task, owner as Owner",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_owner": {
+      "type": "ds.search",
+      "options": {
+        "query": "`rpc_investigations`\n| where is_closed=0\n| stats count as inv_count sum(eval(if(urgency=\"critical\" OR urgency=\"high\", 1, 0))) as inv_high sum(eval(if(rp_count=0, 1, 0))) as inv_no_rp by owner\n| append [ search `rpc_task_state(2)` | where isnotnull(owner) AND owner!=\"\" | stats count as assigned sum(eval(if(status=\"Ended\", 1, 0))) as closed sum(eval(if(status=\"Started\", 1, 0))) as active sum(stalled) as stalled avg(eval(if(status=\"Ended\", total_time_taken, null()))) as avg_sec by owner ]\n| stats max(*) as * by owner\n| fillnull value=0 inv_count inv_high inv_no_rp assigned closed active stalled\n| eval close_rate=if(assigned>0, round(closed/assigned*100, 0).\"%\", \"—\"), avg_min=if(isnotnull(avg_sec), round(avg_sec/60, 1), \"—\")\n| sort - stalled, - inv_count\n| table owner inv_count inv_high inv_no_rp assigned closed close_rate active stalled avg_min\n| rename owner as Owner, inv_count as \"Investigations\", inv_high as \"High or above\", inv_no_rp as \"Without RP\", assigned as \"Assigned tasks\", closed as Done, close_rate as \"Close rate\", active as \"In progress\", stalled as Stalled, avg_min as \"Avg time (min)\"",
+        "queryParameters": {
+          "earliest": "$tr.earliest$",
+          "latest": "$tr.latest$"
+        }
+      }
+    },
+    "ds_quality": {
+      "type": "ds.search",
+      "options": {
+        "query": "| inputlookup rpc_plan_meta_lookup\n| where isnotnull(lint_grade)\n| eval checked=strftime(lint_run_at, \"%m/%d %H:%M\")\n| sort lint_score\n| table plan_name template_status lint_grade lint_score lint_high lint_medium lint_low task_count checked\n| rename plan_name as \"Response Plan\", template_status as Status, lint_grade as Grade, lint_score as Score, lint_high as High, lint_medium as Medium, lint_low as Low, task_count as Tasks, checked as Checked"
+      }
+    }
+  },
+  "visualizations": {
+    "v_title": {
+      "type": "splunk.markdown",
+      "options": {
+        "markdown": "English ｜ [日本語](manager?lang=ja)　　**Response plan progress and stalls**　Aggregated from Mission Control history (`mc_history`). Click a row to open the workspace. Stalled = a task in progress for more than twice its target time (target times come from RP Companion metadata)."
+      }
+    },
+    "v_open": {
+      "type": "splunk.singlevalue",
+      "title": "Open investigations",
+      "dataSources": {
+        "primary": "ds_kpi_open"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_rp": {
+      "type": "splunk.singlevalue",
+      "title": "With RP",
+      "dataSources": {
+        "primary": "ds_kpi_rp"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_norp": {
+      "type": "splunk.singlevalue",
+      "title": "Without RP (action needed)",
+      "dataSources": {
+        "primary": "ds_kpi_norp"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "majorColor": "#b26b00"
+      }
+    },
+    "v_done": {
+      "type": "splunk.singlevalue",
+      "title": "Tasks done",
+      "dataSources": {
+        "primary": "ds_kpi_done"
+      },
+      "options": {
+        "majorFontSize": 40
+      }
+    },
+    "v_stalled": {
+      "type": "splunk.singlevalue",
+      "title": "Stalled tasks",
+      "dataSources": {
+        "primary": "ds_kpi_stalled"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "majorColor": "#c62828"
+      }
+    },
+    "v_avg": {
+      "type": "splunk.singlevalue",
+      "title": "Avg task time",
+      "dataSources": {
+        "primary": "ds_kpi_avg"
+      },
+      "options": {
+        "majorFontSize": 40,
+        "unit": "min"
+      }
+    },
+    "v_progress": {
+      "type": "splunk.table",
+      "title": "Progress by investigation",
+      "dataSources": {
+        "primary": "ds_progress"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "Open investigations (by urgency)",
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/workspace?investigation=$row.ID.value$",
+            "newTab": false
+          }
+        }
+      ]
+    },
+    "v_owner": {
+      "type": "splunk.table",
+      "title": "By owner",
+      "dataSources": {
+        "primary": "ds_owner"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "Assigned tasks = tasks the person started in ES (owner). Close rate = done ÷ assigned"
+    },
+    "v_stalled_tbl": {
+      "type": "splunk.table",
+      "title": "Stalled tasks",
+      "dataSources": {
+        "primary": "ds_stalled"
+      },
+      "options": {
+        "count": 20
+      },
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/workspace?investigation=$row.ID.value$",
+            "newTab": false
+          }
+        }
+      ]
+    },
+    "v_quality": {
+      "type": "splunk.table",
+      "title": "Response plan quality (RP linter)",
+      "dataSources": {
+        "primary": "ds_quality"
+      },
+      "options": {
+        "count": 20
+      },
+      "description": "Results from the last time an RP admin opened the RP linter",
+      "eventHandlers": [
+        {
+          "type": "drilldown.customUrl",
+          "options": {
+            "url": "/app/rp_companion/linter",
+            "newTab": false
+          }
+        }
+      ]
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "globalInputs": [
+      "input_tr"
+    ],
+    "options": {
+      "width": 1440
+    },
+    "structure": [
+      {
+        "item": "v_title",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 50
+        }
+      },
+      {
+        "item": "v_open",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_rp",
+        "type": "block",
+        "position": {
+          "x": 240,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_norp",
+        "type": "block",
+        "position": {
+          "x": 480,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_done",
+        "type": "block",
+        "position": {
+          "x": 720,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_stalled",
+        "type": "block",
+        "position": {
+          "x": 960,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_avg",
+        "type": "block",
+        "position": {
+          "x": 1200,
+          "y": 50,
+          "w": 240,
+          "h": 110
+        }
+      },
+      {
+        "item": "v_progress",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 160,
+          "w": 1440,
+          "h": 340
+        }
+      },
+      {
+        "item": "v_owner",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 500,
+          "w": 900,
+          "h": 300
+        }
+      },
+      {
+        "item": "v_stalled_tbl",
+        "type": "block",
+        "position": {
+          "x": 900,
+          "y": 500,
+          "w": 540,
+          "h": 300
+        }
+      },
+      {
+        "item": "v_quality",
+        "type": "block",
+        "position": {
+          "x": 0,
+          "y": 800,
+          "w": 1440,
+          "h": 320
+        }
+      }
+    ]
+  }
+}
+  ]]></definition>
+  <meta type="hiddenElements"><![CDATA[{"hideEdit": false, "hideOpenInSearch": false, "hideExport": false}]]></meta>
+</dashboard>

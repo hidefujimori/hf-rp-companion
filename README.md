@@ -38,6 +38,10 @@ screen, and recording what was done is structured and quick.
 Planned: AI assistance
 through the AI Toolkit `| ai` command, and SOAR-backed actions.
 
+## Language
+
+The UI is available in English and Japanese. Use the English / 日本語 switch at the top right of each page; the choice is remembered in the browser (default English) and Splunk Web follows it through the URL locale (`/en-US/`, `/ja-JP/`). Translations live in `app/ui/src/i18n/messages.en.js` (source strings are Japanese), the linter dictionary has `label_en`, `criteria_en` and `record_fields_en`, and the manager dashboard is generated in both languages by `tools/gen_manager_dashboard.py`.
+
 ## Requirements
 
 - Splunk Enterprise Security 8.6 or later (Mission Control public API)

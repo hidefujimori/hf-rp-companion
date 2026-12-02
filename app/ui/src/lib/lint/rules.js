@@ -1,9 +1,10 @@
+import { tx } from '../i18n';
 // RP linter rule engine (案A). Pure functions: no I/O, so it runs in the browser and in tests.
 // Design: claude/04_p3_mvp_design.md, section 2.
 import { hasKeyword, firstKeyword } from './dictionary';
 
 export const SEVERITY = { high: 15, medium: 6, low: 2 };
-export const SEVERITY_LABEL = { high: '高', medium: '中', low: '低' };
+export const SEVERITY_LABEL = { high: tx('高'), medium: tx('中'), low: tx('低') };
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 const norm = (s) => String(s || '').trim();
@@ -81,8 +82,8 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-01',
         'high',
-        'フェーズの誤配置',
-        '作業の種類と所属フェーズが合っていません。',
+        tx('フェーズの誤配置'),
+        tx('作業の種類と所属フェーズが合っていません。'),
         tasks
             .filter((t) => t.kind && t.phase.category && t.kind.phases.length && !t.kind.phases.includes(t.phase.category.id))
             .map((t) => {
@@ -90,9 +91,9 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
                 const label = target ? target.name : (dict.phases.find((p) => p.id === t.kind.phases[0]) || {}).label;
                 return {
                     ...taskTarget(t),
-                    current: `フェーズ：${t.phase.name}`,
-                    proposed: `フェーズ：${label || t.kind.phases[0]}`,
-                    reason: `「${t.kind.label}」の作業は ${t.kind.phases.map((id) => (dict.phases.find((p) => p.id === id) || {}).label || id).join('・')} に置くのが一般的です。`,
+                    current: tx('フェーズ：{0}', [t.phase.name]),
+                    proposed: tx('フェーズ：{0}', [label || t.kind.phases[0]]),
+                    reason: tx('「{0}」の作業は {1} に置くのが一般的です。', [t.kind.label, t.kind.phases.map((id) => (dict.phases.find((p) => p.id === id) || {}).label || id).join(tx('・'))]),
                     evidence: { field: 'task.name', excerpt: t.name, kind: t.kind.id, phase_category: t.phase.category.id },
                     apply: { type: 'structural', change: 'move_phase', to_phase_id: target ? target.id : null },
                 };
@@ -105,8 +106,8 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-02',
         'high',
-        '分岐・条件・待ちの埋没',
-        '説明文に条件や待ちが書かれていますが、フロー上で表現されていません。',
+        tx('分岐・条件・待ちの埋没'),
+        tx('説明文に条件や待ちが書かれていますが、フロー上で表現されていません。'),
         tasks
             .filter((t) => !(t.meta.condition || t.meta.wait || t.meta.branch))
             .map((t) => {
@@ -124,9 +125,9 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
                     : { condition: { type: 'manual', text: sentence } };
                 return {
                     ...taskTarget(t),
-                    current: '条件・待ちの定義なし',
-                    proposed: team ? `待ち：${team}（解除条件：${sentence}）` : `条件：${sentence}`,
-                    reason: `説明文の「${kw.trim()}」は実施条件を表しています。フロー上で ◇／待ちとして見えるようにします。`,
+                    current: tx('条件・待ちの定義なし'),
+                    proposed: team ? tx('待ち：{0}（解除条件：{1}）', [team, sentence]) : tx('条件：{0}', [sentence]),
+                    reason: tx('説明文の「{0}」は実施条件を表しています。フロー上で ◇／待ちとして見えるようにします。', [kw.trim()]),
                     evidence: { field: 'task.description', excerpt: sentence },
                     apply: { type: 'meta', patch },
                 };
@@ -147,22 +148,22 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
                 if (!kw || (t.meta.depends_on || []).includes(producer.id)) return;
                 r03Items.push({
                     ...taskTarget(t),
-                    current: `${t.phase.name} の ${t.order} 番目（「${producer.name}」より前）`,
-                    proposed: `「${producer.name}」の後ろへ移動し、前提タスクとして設定`,
-                    reason: `「${kw}」は「${producer.name}」が終わっていることを前提にしています。`,
+                    current: tx('{0} の {1} 番目（「{2}」より前）', [t.phase.name, t.order, producer.name]),
+                    proposed: tx('「{0}」の後ろへ移動し、前提タスクとして設定', [producer.name]),
+                    reason: tx('「{0}」は「{1}」が終わっていることを前提にしています。', [kw, producer.name]),
                     evidence: { field: 'task.name/description', excerpt: sentenceWith(`${t.name}。${t.description}`, kw) || kw },
                     apply: { type: 'meta', patch: { depends_on: [producer.id] }, structural: { change: 'move_after', after_task_id: producer.id } },
                 });
             });
     });
-    add('R-03', 'high', '前提タスクより前に配置', '他のタスクの結果を前提にしたタスクが、そのタスクより前にあります。', r03Items);
+    add('R-03', 'high', tx('前提タスクより前に配置'), tx('他のタスクの結果を前提にしたタスクが、そのタスクより前にあります。'), r03Items);
 
     /* ---- R-04 missing required phase ---- */
     add(
         'R-04',
         'high',
-        '必須フェーズの欠落',
-        '標準的な対応フローに必要なフェーズがない、またはタスクがありません。',
+        tx('必須フェーズの欠落'),
+        tx('標準的な対応フローに必要なフェーズがない、またはタスクがありません。'),
         dict.phases
             .filter((c) => c.required)
             .map((c) => ({ c, ph: phaseForCategory(c.id) }))
@@ -170,9 +171,9 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
             .map(({ c, ph }) => ({
                 target_id: ph ? ph.id : `missing:${c.id}`,
                 target_name: ph ? ph.name : c.label,
-                current: ph ? `${ph.name}（タスク 0 件）` : 'なし',
-                proposed: `${c.label} フェーズを追加（要否は担当者が判断）`,
-                reason: `${c.label} は NIST SP 800-61 の対応フローで必要な段階です。`,
+                current: ph ? tx('{0}（タスク 0 件）', [ph.name]) : tx('なし'),
+                proposed: tx('{0} フェーズを追加（要否は担当者が判断）', [c.label]),
+                reason: tx('{0} は NIST SP 800-61 の対応フローで必要な段階です。', [c.label]),
                 evidence: { field: 'phases[].name', excerpt: phases.map((p) => p.name).join(' / ') },
                 apply: { type: 'structural', change: 'add_phase', category: c.id },
             })),
@@ -183,15 +184,15 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-10',
         'medium',
-        '完了条件なし',
-        '対応系のタスクに完了条件と記録項目がありません。',
+        tx('完了条件なし'),
+        tx('対応系のタスクに完了条件と記録項目がありません。'),
         tasks
             .filter((t) => t.kind && t.kind.action && !t.is_note_required && !(t.meta.completion_criteria || []).length)
             .map((t) => ({
                 ...taskTarget(t),
-                current: '完了条件なし・記録任意',
-                proposed: `完了条件：${t.kind.criteria.join(' / ') || '（なし）'}／記録項目：${t.kind.recordFields.map((f) => f.label).join('・') || '（なし）'}`,
-                reason: `「${t.kind.label}」の作業は、何をもって完了とし何を残すかを決めておくと、引き継ぎと監査が楽になります。`,
+                current: tx('完了条件なし・記録任意'),
+                proposed: tx('完了条件：{0}／記録項目：{1}', [t.kind.criteria.join(' / ') || tx('（なし）'), t.kind.recordFields.map((f) => f.label).join(tx('・')) || tx('（なし）')]),
+                reason: tx('「{0}」の作業は、何をもって完了とし何を残すかを決めておくと、引き継ぎと監査が楽になります。', [t.kind.label]),
                 evidence: { field: 'task.is_note_required', excerpt: String(!!t.is_note_required) },
                 apply: {
                     type: 'meta',
@@ -207,8 +208,8 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-11',
         'medium',
-        '順序の飛び',
-        'フェーズ内のタスク番号が連番になっていません。',
+        tx('順序の飛び'),
+        tx('フェーズ内のタスク番号が連番になっていません。'),
         phases
             .filter((ph) => ph.tasks.length && ph.tasks.some((t, i) => Number(t.order) !== i + 1))
             .map((ph) => ({
@@ -216,7 +217,7 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
                 target_name: ph.name,
                 current: ph.tasks.map((t) => t.order).join(', '),
                 proposed: ph.tasks.map((t, i) => i + 1).join(', '),
-                reason: 'フェーズをまたいだ通し番号になっていると、フェーズ内の順番が読み取りにくくなります。',
+                reason: tx('フェーズをまたいだ通し番号になっていると、フェーズ内の順番が読み取りにくくなります。'),
                 evidence: { field: 'phases[].tasks[].order', excerpt: ph.tasks.map((t) => `${t.order}:${t.name}`).join(' / ') },
                 apply: { type: 'structural', change: 'renumber' },
             })),
@@ -226,14 +227,14 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     /* ---- R-12 compound task ---- */
     const r12 = R['R-12'] || {};
     const joinRe = new RegExp(
-        `(${(r12.joiners || ['と']).map((j) => j.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).map((j) => (/^[a-z]+$/i.test(j) ? `\\s${j}\\s` : j)).join('|')})`,
+        `(${(r12.joiners || [tx('と')]).map((j) => j.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).map((j) => (/^[a-z]+$/i.test(j) ? `\\s${j}\\s` : j)).join('|')})`,
         'i'
     );
     add(
         'R-12',
         'medium',
-        '複合タスク',
-        '1 つのタスクに複数の作業が入っています。',
+        tx('複合タスク'),
+        tx('1 つのタスクに複数の作業が入っています。'),
         tasks
             .map((t) => {
                 const parts = norm(t.name).split(joinRe).filter((p, i) => i % 2 === 0).map((p) => p.trim()).filter(Boolean);
@@ -244,8 +245,8 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
             .map(({ t, parts }) => ({
                 ...taskTarget(t),
                 current: t.name,
-                proposed: parts.map((p, i) => `${i + 1}. ${p}`).join(' ／ '),
-                reason: '担当や完了のタイミングが異なる作業は、別のタスクにすると進捗と記録が正確になります。',
+                proposed: parts.map((p, i) => `${i + 1}. ${p}`).join(tx(' ／ ')),
+                reason: tx('担当や完了のタイミングが異なる作業は、別のタスクにすると進捗と記録が正確になります。'),
                 evidence: { field: 'task.name', excerpt: t.name },
                 apply: { type: 'structural', change: 'split', parts },
             }))
@@ -255,15 +256,15 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-13',
         'medium',
-        'ロール未設定',
-        'タスクに推奨ロールが設定されていません。',
+        tx('ロール未設定'),
+        tx('タスクに推奨ロールが設定されていません。'),
         tasks
             .filter((t) => !t.meta.role)
             .map((t) => ({
                 ...taskTarget(t),
-                current: 'ロール：未設定',
-                proposed: `ロール：${(t.kind && t.kind.role) || 'L1'}`,
-                reason: t.kind ? `「${t.kind.label}」の作業の既定ロールです。` : '作業の種類を判定できないため L1 を仮に提案します。',
+                current: tx('ロール：未設定'),
+                proposed: tx('ロール：{0}', [(t.kind && t.kind.role) || 'L1']),
+                reason: t.kind ? tx('「{0}」の作業の既定ロールです。', [t.kind.label]) : tx('作業の種類を判定できないため L1 を仮に提案します。'),
                 evidence: { field: 'rpc_task_meta.role', excerpt: '' },
                 apply: { type: 'meta', patch: { role: (t.kind && t.kind.role) || 'L1' } },
             }))
@@ -278,30 +279,30 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
             if (s >= th)
                 dup.push({
                     ...taskTarget(b),
-                    current: `「${a.name}」と「${b.name}」（類似度 ${s.toFixed(2)}）`,
-                    proposed: `「${a.name}」に統合`,
-                    reason: '同じ作業が 2 回出てくると、どちらを完了すべきか迷います。',
+                    current: tx('「{0}」と「{1}」（類似度 {2}）', [a.name, b.name, s.toFixed(2)]),
+                    proposed: tx('「{0}」に統合', [a.name]),
+                    reason: tx('同じ作業が 2 回出てくると、どちらを完了すべきか迷います。'),
                     evidence: { field: 'task.name', excerpt: `${a.name} / ${b.name}` },
                     apply: { type: 'structural', change: 'merge', into_task_id: a.id },
                 });
         })
     );
-    add('R-14', 'medium', '重複タスク', '名前がほぼ同じタスクがあります。', dup);
+    add('R-14', 'medium', tx('重複タスク'), tx('名前がほぼ同じタスクがあります。'), dup);
 
     /* ---- R-15 short description ---- */
     const minChars = (R['R-15'] && R['R-15'].min_description_chars) || 40;
     add(
         'R-15',
         'medium',
-        '説明不足',
-        'タスクの説明が短く、手順や対象が読み取れません。',
+        tx('説明不足'),
+        tx('タスクの説明が短く、手順や対象が読み取れません。'),
         tasks
             .filter((t) => norm(t.description).length < minChars && !(t.meta.steps || []).length)
             .map((t) => ({
                 ...taskTarget(t),
-                current: `説明：${norm(t.description) || '（なし）'}（${norm(t.description).length} 字）`,
-                proposed: '手順をメタデータに追加（P4 で AI 下書き）',
-                reason: `経験の浅いアナリストが迷わないよう、${minChars} 字以上で手順と対象を書くことを推奨します。`,
+                current: tx('説明：{0}（{1} 字）', [norm(t.description) || tx('（なし）'), norm(t.description).length]),
+                proposed: tx('手順をメタデータに追加（P4 で AI 下書き）'),
+                reason: tx('経験の浅いアナリストが迷わないよう、{0} 字以上で手順と対象を書くことを推奨します。', [minChars]),
                 evidence: { field: 'task.description', excerpt: norm(t.description) },
                 apply: { type: 'manual' },
             }))
@@ -311,15 +312,15 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-20',
         'low',
-        'SOAR アクション未紐付け',
-        '自動化できる作業に SOAR アクションが紐付いていません。',
+        tx('SOAR アクション未紐付け'),
+        tx('自動化できる作業に SOAR アクションが紐付いていません。'),
         tasks
             .filter((t) => t.kind && t.kind.action && t.kind.soarActions.length && !((t.suggestions || {}).actions || []).length)
             .map((t) => ({
                 ...taskTarget(t),
-                current: 'SOAR アクション：なし',
-                proposed: `候補：${t.kind.soarActions.join(' / ')}`,
-                reason: 'SOAR と連携している環境では、タスクからアクションを実行できるようになります（ES の RP 編集で設定）。',
+                current: tx('SOAR アクション：なし'),
+                proposed: tx('候補：{0}', [t.kind.soarActions.join(' / ')]),
+                reason: tx('SOAR と連携している環境では、タスクからアクションを実行できるようになります（ES の RP 編集で設定）。'),
                 evidence: { field: 'task.suggestions.actions', excerpt: '[]' },
                 apply: { type: 'structural', change: 'add_soar_action', candidates: t.kind.soarActions },
             }))
@@ -329,8 +330,8 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-21',
         'low',
-        '関連 SPL 未設定',
-        '調査系のタスクに関連サーチがありません。',
+        tx('関連 SPL 未設定'),
+        tx('調査系のタスクに関連サーチがありません。'),
         tasks
             .filter(
                 (t) =>
@@ -341,12 +342,12 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
             )
             .map((t) => ({
                 ...taskTarget(t),
-                current: '関連サーチ：なし',
-                proposed: t.kind.spl ? `サーチ：${t.kind.spl}` : 'サーチを追加',
-                reason: '調査の入口になるサーチがあると、L1 でも同じ手順で確認できます。',
+                current: tx('関連サーチ：なし'),
+                proposed: t.kind.spl ? tx('サーチ：{0}', [t.kind.spl]) : tx('サーチを追加'),
+                reason: tx('調査の入口になるサーチがあると、L1 でも同じ手順で確認できます。'),
                 evidence: { field: 'task.suggestions.searches', excerpt: '[]' },
                 apply: t.kind.spl
-                    ? { type: 'meta', patch: { related_spl: [{ label: `${t.kind.label}（テンプレート）`, spl: t.kind.spl }] } }
+                    ? { type: 'meta', patch: { related_spl: [{ label: tx('{0}（テンプレート）', [t.kind.label]), spl: t.kind.spl }] } }
                     : { type: 'manual' },
             }))
     );
@@ -355,15 +356,15 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
     add(
         'R-22',
         'low',
-        '目安時間未設定',
-        '目安時間がないため、滞留を判定できません。',
+        tx('目安時間未設定'),
+        tx('目安時間がないため、滞留を判定できません。'),
         tasks
             .filter((t) => !t.meta.est_minutes)
             .map((t) => ({
                 ...taskTarget(t),
-                current: '目安時間：未設定',
-                proposed: `目安時間：${(t.kind && t.kind.estMinutes) || 30} 分`,
-                reason: t.kind ? `「${t.kind.label}」の既定値です。` : '作業の種類を判定できないため 30 分を仮に提案します。',
+                current: tx('目安時間：未設定'),
+                proposed: tx('目安時間：{0} 分', [(t.kind && t.kind.estMinutes) || 30]),
+                reason: t.kind ? tx('「{0}」の既定値です。', [t.kind.label]) : tx('作業の種類を判定できないため 30 分を仮に提案します。'),
                 evidence: { field: 'rpc_task_meta.est_minutes', excerpt: '' },
                 apply: { type: 'meta', patch: { est_minutes: (t.kind && t.kind.estMinutes) || 30 } },
             }))
@@ -374,15 +375,15 @@ export function lintPlan(plan, dict, { metaByTask = {}, planMeta = null } = {}) 
         add(
             'P-01',
             'medium',
-            '目的が未設定',
-            'RP の説明（目的・使う場面）がありません。',
+            tx('目的が未設定'),
+            tx('RP の説明（目的・使う場面）がありません。'),
             [
                 {
                     target_id: plan.id,
                     target_name: plan.name,
-                    current: '説明：なし',
-                    proposed: '目的と使う場面を設定',
-                    reason: 'ワークスペースの「概要」に表示され、どの RP を使うべきかの判断材料になります。',
+                    current: tx('説明：なし'),
+                    proposed: tx('目的と使う場面を設定'),
+                    reason: tx('ワークスペースの「概要」に表示され、どの RP を使うべきかの判断材料になります。'),
                     evidence: { field: 'description', excerpt: '' },
                     apply: { type: 'plan_purpose' },
                 },

@@ -1,3 +1,4 @@
+import { tx, DATE_LOCALE } from '../../lib/i18n';
 import React, { useEffect, useState } from 'react';
 import Message from '@splunk/react-ui/Message';
 import Button from '@splunk/react-ui/Button';
@@ -27,18 +28,18 @@ export default function Detail({ plan, finding, decision, canDecide, onDecide, p
             let items = finding.items;
             if (status === 'edited') {
                 const edited = JSON.parse(text);
-                if (!Array.isArray(edited)) throw new Error('配列の形式で入力してください');
+                if (!Array.isArray(edited)) throw new Error(tx('配列の形式で入力してください'));
                 const byId = Object.fromEntries(edited.map((e) => [e.target_id, e.patch]));
                 items = finding.items
                     .filter((i) => !(i.apply && i.apply.type === 'meta') || byId[i.target_id])
                     .map((i) => (i.apply && i.apply.type === 'meta' ? { ...i, apply: { ...i.apply, patch: byId[i.target_id] } } : i));
             }
             if (finding.rule_id === 'P-01' && status !== 'rejected') {
-                if (!purposeText.trim()) throw new Error('目的を入力してください');
+                if (!purposeText.trim()) throw new Error(tx('目的を入力してください'));
                 await savePlanPurpose(plan, purposeText.trim());
             }
             const rec = await onDecide(finding, status, items);
-            setMsg({ type: 'success', text: `${STATUS_LABEL[status]}しました${rec.applied_task_ids && rec.applied_task_ids.length ? `（${rec.applied_task_ids.length} タスクのメタデータを更新）` : ''}。` });
+            setMsg({ type: 'success', text: tx('{0}しました{1}。', [STATUS_LABEL[status], rec.applied_task_ids && rec.applied_task_ids.length ? tx('（{0} タスクのメタデータを更新）', [rec.applied_task_ids.length]) : '']) });
             setEditing(false);
         } catch (e) {
             setMsg({ type: 'error', text: e.message });
@@ -56,9 +57,9 @@ export default function Detail({ plan, finding, decision, canDecide, onDecide, p
                 <DiffTable>
                     <thead>
                         <tr>
-                            <th style={{ width: '24%' }}>対象</th>
-                            <th className="cur">現状</th>
-                            <th className="new">修正案</th>
+                            <th style={{ width: '24%' }}>{tx('対象')}</th>
+                            <th className="cur">{tx('現状')}</th>
+                            <th className="new">{tx('修正案')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -78,7 +79,7 @@ export default function Detail({ plan, finding, decision, canDecide, onDecide, p
                                     <div style={{ marginTop: 4 }}>
                                         <Muted>
                                             {i.reason}
-                                            {i.evidence && i.evidence.excerpt ? ` 根拠：${i.evidence.field}「${String(i.evidence.excerpt).slice(0, 120)}」` : ` 根拠：${(i.evidence || {}).field || ''}`}
+                                            {i.evidence && i.evidence.excerpt ? tx(' 根拠：{0}「{1}」', [i.evidence.field, String(i.evidence.excerpt).slice(0, 120)]) : tx(' 根拠：{0}', [(i.evidence || {}).field || ''])}
                                         </Muted>
                                     </div>
                                 </td>
@@ -89,39 +90,39 @@ export default function Detail({ plan, finding, decision, canDecide, onDecide, p
                 <div style={{ marginTop: 8 }}>
                     {types.map((t) => (
                         <div key={t}>
-                            <Muted>反映方法：{APPLY_NOTE[t] || t}</Muted>
+                            <Muted>{tx('反映方法：')}{APPLY_NOTE[t] || t}</Muted>
                         </div>
                     ))}
                 </div>
                 {finding.rule_id === 'P-01' && canDecide && (
                     <div style={{ marginTop: 8 }}>
-                        <Muted>目的と使う場面</Muted>
+                        <Muted>{tx('目的と使う場面')}</Muted>
                         <TextArea rowsMin={3} value={purposeText} onChange={(e, { value }) => setPurposeText(value)} />
                     </div>
                 )}
                 {editing && (
                     <div style={{ marginTop: 8 }}>
-                        <Muted>反映するメタデータ（JSON）。不要なタスクは行ごと削除できます。</Muted>
+                        <Muted>{tx('反映するメタデータ（JSON）。不要なタスクは行ごと削除できます。')}</Muted>
                         <TextArea rowsMin={10} rowsMax={30} value={text} onChange={(e, { value }) => setText(value)} />
                     </div>
                 )}
                 {canDecide ? (
                     <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                        <Button appearance="primary" label="採用" onClick={() => decide('accepted')} />
-                        {hasMeta && !editing && <Button appearance="secondary" label="編集して採用" onClick={() => setEditing(true)} />}
-                        {editing && <Button appearance="primary" label="編集内容で採用" onClick={() => decide('edited')} />}
-                        <Button appearance="secondary" label="却下" onClick={() => decide('rejected')} />
-                        <Button appearance="subtle" label="フロー図で確認" to={`flow?plan=${encodeURIComponent(plan.id)}`} />
+                        <Button appearance="primary" label={tx('採用')} onClick={() => decide('accepted')} />
+                        {hasMeta && !editing && <Button appearance="secondary" label={tx('編集して採用')} onClick={() => setEditing(true)} />}
+                        {editing && <Button appearance="primary" label={tx('編集内容で採用')} onClick={() => decide('edited')} />}
+                        <Button appearance="secondary" label={tx('却下')} onClick={() => decide('rejected')} />
+                        <Button appearance="subtle" label={tx('フロー図で確認')} to={`flow?plan=${encodeURIComponent(plan.id)}`} />
                     </div>
                 ) : (
                     <div style={{ marginTop: 10 }}>
-                        <Muted>採否の判断には RP 管理者（rpc_rp_admin）または admin ロールが必要です。</Muted>
+                        <Muted>{tx('採否の判断には RP 管理者（rpc_rp_admin）または admin ロールが必要です。')}</Muted>
                     </div>
                 )}
                 {decision && (
                     <div style={{ marginTop: 6 }}>
                         <Muted>
-                            {STATUS_LABEL[decision.status]}：{decision.decided_by} {new Date(decision.decided_at * 1000).toLocaleString('ja-JP')}
+                            {STATUS_LABEL[decision.status]}{tx('：')}{decision.decided_by} {new Date(decision.decided_at * 1000).toLocaleString(DATE_LOCALE)}
                         </Muted>
                     </div>
                 )}

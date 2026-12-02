@@ -11,5 +11,7 @@ await esbuild.build({
     loader: { '.js': 'jsx' },
     define: { 'window.$C': 'undefined' },
     logLevel: 'error',
+    // RPC_LANG=en renders as if the page were under /en-US/.
+    banner: process.env.RPC_LANG === 'en' ? { js: "globalThis.window = { location: { pathname: '/en-US/app/rp_companion/workspace' } };" } : undefined,
 });
-execFileSync('node', [out], { stdio: 'inherit' });
+execFileSync('node', [out], { stdio: 'inherit', env: process.env });

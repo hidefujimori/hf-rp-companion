@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n';
 // Full response-plan flow: one horizontal swimlane per phase, tasks flowing left to right.
 // Parallel groups stack vertically, branches are diamonds, waits are orange dashed boxes,
 // dependencies (depends_on) and branch options are drawn as SVG connectors.
@@ -141,7 +142,7 @@ const Small = styled.div`
     font-size: 11px;
 `;
 
-const STATUS = { Ended: '完了', Started: '対応中', Pending: '未着手', Reopened: '再開' };
+const STATUS = { Ended: tx('完了'), Started: tx('対応中'), Pending: tx('未着手'), Reopened: tx('再開') };
 
 // plan: from buildPlan(); lint: { [taskId]: [{rule_id, severity, title}] } (optional)
 export default function FlowDiagram({ plan, lint, showLint = true, showStatus = true, selectedTaskId, onSelectTask }) {
@@ -197,7 +198,7 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                 const a = B[dep];
                 const b = B[t.id];
                 if (!a || !b) return;
-                out.push({ kind: 'dep', a: { x: a.cx, y: a.b }, b: { x: b.cx, y: b.t }, color: passed(taskById[dep], t) ? BLUE : ORANGE, dashed: true, label: '前提' });
+                out.push({ kind: 'dep', a: { x: a.cx, y: a.b }, b: { x: b.cx, y: b.t }, color: passed(taskById[dep], t) ? BLUE : ORANGE, dashed: true, label: tx('前提') });
             });
         });
         // branch options
@@ -248,13 +249,13 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                         <LaneHead>
                             {ph.name}
                             <Small>
-                                {showStatus ? `${ph.done}/${ph.total} 完了` : `${ph.total} タスク`}
-                                {showStatus && ph.id === plan.currentPhaseId ? ' · 現在' : ''}
+                                {showStatus ? tx('{0}/{1} 完了', [ph.done, ph.total]) : tx('{0} タスク', [ph.total])}
+                                {showStatus && ph.id === plan.currentPhaseId ? tx(' · 現在') : ''}
                             </Small>
                         </LaneHead>
                         <LaneBody>
                             {flowColumns(ph.tasks).map((col) => (
-                                <Col key={col.tasks[0].id} parallel={col.tasks.length > 1} title={col.tasks.length > 1 ? `並行実施可（${col.group}）` : undefined}>
+                                <Col key={col.tasks[0].id} parallel={col.tasks.length > 1} title={col.tasks.length > 1 ? tx('並行実施可（{0}）', [col.group]) : undefined}>
                                     {col.tasks.map((t) => {
                                         const m = t.meta || {};
                                         const marks = (showLint && lint && lint[t.id]) || [];
@@ -291,8 +292,8 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                                                     <Small>
                                                         {showStatus ? STATUS[t.status] || t.status : `#${t.order}`}
                                                         {m.role ? ` · ${m.role}` : ''}
-                                                        {m.est_minutes ? ` · ${m.est_minutes}分` : ''}
-                                                        {m.wait && m.wait.team ? ` · 待ち：${m.wait.team}` : ''}
+                                                        {m.est_minutes ? tx(' · {0}分', [m.est_minutes]) : ''}
+                                                        {m.wait && m.wait.team ? tx(' · 待ち：{0}', [m.wait.team]) : ''}
                                                         {showStatus && t.owner ? ` · ${t.owner}` : ''}
                                                     </Small>
                                                 </Node>
@@ -301,7 +302,7 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                                     })}
                                 </Col>
                             ))}
-                            {!ph.tasks.length && <Small>タスクなし</Small>}
+                            {!ph.tasks.length && <Small>{tx('タスクなし')}</Small>}
                         </LaneBody>
                     </Lane>
                 ))}
@@ -351,14 +352,14 @@ export function Legend() {
     );
     return (
         <div style={{ margin: '6px 0' }}>
-            {item({ background: 'rgba(47,127,209,.16)', border: `1px solid ${BLUE}` }, '完了')}
-            {item({ border: `2px solid ${BLUE}` }, '対応中')}
-            {item({ border: `1px solid ${GREY}` }, '未着手')}
-            {item({ border: `2px dashed ${ORANGE}` }, '他チーム待ち')}
-            {item({ border: `1px dashed ${GREY}` }, '並行実施可（枠内）')}
-            {item({ borderTop: `2px dashed ${ORANGE}`, height: 0 }, '前提タスク')}
-            <span style={{ fontSize: 12, marginRight: 14 }}>◇ 条件付き</span>
-            <span style={{ fontSize: 12 }}>◆ 分岐（ひし形）</span>
+            {item({ background: 'rgba(47,127,209,.16)', border: `1px solid ${BLUE}` }, tx('完了'))}
+            {item({ border: `2px solid ${BLUE}` }, tx('対応中'))}
+            {item({ border: `1px solid ${GREY}` }, tx('未着手'))}
+            {item({ border: `2px dashed ${ORANGE}` }, tx('他チーム待ち'))}
+            {item({ border: `1px dashed ${GREY}` }, tx('並行実施可（枠内）'))}
+            {item({ borderTop: `2px dashed ${ORANGE}`, height: 0 }, tx('前提タスク'))}
+            <span style={{ fontSize: 12, marginRight: 14 }}>{tx('◇ 条件付き')}</span>
+            <span style={{ fontSize: 12 }}>{tx('◆ 分岐（ひし形）')}</span>
         </div>
     );
 }

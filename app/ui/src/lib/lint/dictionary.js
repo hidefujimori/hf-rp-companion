@@ -1,3 +1,5 @@
+import { LANG } from '../i18n';
+
 // Loads rpc_lint_dictionary.conf (default + local overrides, merged by splunkd) and
 // turns it into the structure used by the rule engine.
 
@@ -15,6 +17,9 @@ export function parseRecordFields(v) {
 }
 
 // stanzas: { "phase:containment": { label, keywords, ... }, ... }
+// In English, *_en values are used when present.
+const loc = (c, k) => (LANG === 'en' && c[`${k}_en`] ? c[`${k}_en`] : c[k]);
+
 export function buildDictionary(stanzas) {
     const phases = [];
     const kinds = [];
@@ -24,7 +29,7 @@ export function buildDictionary(stanzas) {
         if (type === 'phase') {
             phases.push({
                 id,
-                label: c.label || id,
+                label: loc(c, 'label') || id,
                 keywords: list(c.keywords),
                 order: Number(c.order || 99),
                 required: /^(1|true|yes)$/i.test(String(c.required || '')),
@@ -32,14 +37,14 @@ export function buildDictionary(stanzas) {
         } else if (type === 'kind') {
             kinds.push({
                 id,
-                label: c.label || id,
+                label: loc(c, 'label') || id,
                 keywords: list(c.keywords),
                 phases: list(c.phases),
                 role: c.role || '',
                 estMinutes: c.est_minutes ? Number(c.est_minutes) : null,
                 action: /^(1|true|yes)$/i.test(String(c.action || '')),
-                criteria: list(c.criteria),
-                recordFields: parseRecordFields(c.record_fields),
+                criteria: list(loc(c, 'criteria')),
+                recordFields: parseRecordFields(loc(c, 'record_fields')),
                 soarActions: list(c.soar_actions),
                 spl: c.spl || '',
                 priority: Number(c.priority || 99),

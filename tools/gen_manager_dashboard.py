@@ -1,6 +1,9 @@
-# Generates app/rp_companion/default/data/ui/views/manager.xml (Dashboard Studio).
+# Generates the manager dashboards (Dashboard Studio) in Japanese and English:
+#   app/rp_companion/default/data/ui/views/manager_ja.xml and manager_en.xml
+# The "manager" view is a small page that opens the one matching the UI language.
 # Run from the repository root: python3 tools/gen_manager_dashboard.py
 import json
+import re
 Q = {
  "ds_inv": "`rpc_investigations` | where is_closed=0",
  "ds_tasks": "`rpc_task_state(2)`",
@@ -38,76 +41,114 @@ Q = {
 | rename plan_name as "Response Plan", template_status as 状態, lint_grade as 評価, lint_score as 点, lint_high as 高, lint_medium as 中, lint_low as 低, task_count as タスク数, checked as 判定日時""",
 }
 Q["ds_owner"]=Q["ds_owner"].replace('"平均所要（分）\\"','"平均所要（分）"')
-json.dump(Q, open('/tmp/rpc-queries.json','w'), ensure_ascii=False, indent=1)
-
-def search(q, chain=None):
-    if chain:
-        return {"type": "ds.chain", "options": {"extend": chain, "query": q}}
-    return {"type": "ds.search", "options": {"query": q, "queryParameters": {"earliest": "$tr.earliest$", "latest": "$tr.latest$"}}}
-
-ds = {
-    "ds_inv": search(Q["ds_inv"]),
-    "ds_tasks": search(Q["ds_tasks"]),
-    "ds_kpi_open": search("| stats count", "ds_inv"),
-    "ds_kpi_rp": search('| where rp_count>0 | stats count', "ds_inv"),
-    "ds_kpi_norp": search('| where rp_count=0 | stats count', "ds_inv"),
-    "ds_kpi_done": search('| where status="Ended" | stats count', "ds_tasks"),
-    "ds_kpi_stalled": search('| where stalled=1 | stats count', "ds_tasks"),
-    "ds_kpi_avg": search('| where status="Ended" | stats avg(total_time_taken) as avg | eval avg=round(coalesce(avg,0)/60, 1)', "ds_tasks"),
-    "ds_progress": search(Q["ds_progress"]),
-    "ds_stalled": search(Q["ds_stalled"]),
-    "ds_owner": search(Q["ds_owner"]),
-    "ds_quality": {"type": "ds.search", "options": {"query": Q["ds_quality"]}},
+# English text for the dashboard (Japanese -> English). Column names in the searches are
+# translated by tq() with the same table.
+EN = {
+ "（不明）": "(unknown)", "未適用": "Not applied",
+ "名前": "Name", "担当": "Owner", "状態": "Status", "RP 品質": "RP quality", "完了/全体": "Done/Total", "進捗": "Progress",
+ "対応中": "In progress", "滞留": "Stalled", "更新": "Updated", "経過": "Elapsed", "目安": "Target", " 分": " min", "タスク": "Task",
+ "担当者": "Owner", "担当 Investigation": "Investigations", "うち High 以上": "High or above", "うち RP 未適用": "Without RP",
+ "割当タスク": "Assigned tasks", "完了": "Done", "クローズ率": "Close rate", "平均所要（分）": "Avg time (min)",
+ "評価": "Grade", "点": "Score", "高": "High", "中": "Medium", "低": "Low", "タスク数": "Tasks", "判定日時": "Checked",
+ "[English](manager?lang=en) ｜ 日本語": "English ｜ [日本語](manager?lang=ja)",
+ "**Response Plan の進捗と滞留**　Mission Control の履歴（`mc_history`）から集計しています。行をクリックするとワークスペースを開きます。滞留＝目安時間 × 2 を超えて対応中のタスク（目安時間は RP Companion のメタデータ）。": "**Response plan progress and stalls**　Aggregated from Mission Control history (`mc_history`). Click a row to open the workspace. Stalled = a task in progress for more than twice its target time (target times come from RP Companion metadata).",
+ "対応中の Investigation": "Open investigations", "RP 適用済み": "With RP", "RP 未適用（要対応）": "Without RP (action needed)",
+ "完了タスク": "Tasks done", "滞留タスク": "Stalled tasks", "平均タスク所要": "Avg task time", "分": "min",
+ "Investigation ごとの進捗": "Progress by investigation", "未完了の Investigation（Urgency 順）": "Open investigations (by urgency)",
+ "担当者別の状況": "By owner", "割当タスク＝ES でタスクを開始した人（owner）。クローズ率＝完了 ÷ 割当": "Assigned tasks = tasks the person started in ES (owner). Close rate = done ÷ assigned",
+ "RP の品質（RP リンター）": "Response plan quality (RP linter)", "RP 管理者が RP リンターを開いたときの判定結果": "Results from the last time an RP admin opened the RP linter",
+ "マネージャー：進捗・滞留": "Manager: progress and stalls", "RP Companion – SOC マネージャー向けの進捗・滞留・担当者別の状況": "RP Companion – progress, stalls and owner workload for SOC managers",
+ "期間（この期間に更新があった Investigation が対象）": "Period (investigations updated in this period)",
+ "マネージャー": "Manager", "進捗・滞留・担当者別の状況": "Progress, stalls and workload by owner",
 }
 
-def single(title, dsid, unit=None, color=None):
-    o = {"type": "splunk.singlevalue", "title": title, "dataSources": {"primary": dsid}, "options": {"majorFontSize": 40}}
-    if unit: o["options"]["unit"] = unit
-    if color: o["options"]["majorColor"] = color
-    return o
+JA = r'[ぁ-んァ-ヶー一-龥（）／]'
 
-def table(title, dsid, desc=None, drill=None):
-    o = {"type": "splunk.table", "title": title, "dataSources": {"primary": dsid}, "options": {"count": 20}}
-    if desc: o["description"] = desc
-    if drill:
-        o["eventHandlers"] = [{"type": "drilldown.customUrl", "options": {"url": drill, "newTab": False}}]
-    return o
+def tq(q):
+    # Translate Japanese column names and literals in SPL, longest first.
+    for ja in sorted(EN, key=len, reverse=True):
+        en = EN[ja]
+        q = q.replace('"' + ja + '"', '"' + en + '"')
+        bare = en if re.fullmatch(r'[A-Za-z_]+', en) else '"' + en + '"'
+        q = re.sub(r'(?<!' + JA + r')(?<!")' + re.escape(ja) + r'(?!")(?!' + JA + r')', lambda m: bare, q)
+    return q
 
-viz = {
-    "v_title": {"type": "splunk.markdown", "options": {"markdown": "**Response Plan の進捗と滞留**　Mission Control の履歴（`mc_history`）から集計しています。行をクリックするとワークスペースを開きます。滞留＝目安時間 × 2 を超えて対応中のタスク（目安時間は RP Companion のメタデータ）。"}},
-    "v_open": single("対応中の Investigation", "ds_kpi_open"),
-    "v_rp": single("RP 適用済み", "ds_kpi_rp"),
-    "v_norp": single("RP 未適用（要対応）", "ds_kpi_norp", color="#b26b00"),
-    "v_done": single("完了タスク", "ds_kpi_done"),
-    "v_stalled": single("滞留タスク", "ds_kpi_stalled", color="#c62828"),
-    "v_avg": single("平均タスク所要", "ds_kpi_avg", unit="分"),
-    "v_progress": table("Investigation ごとの進捗", "ds_progress", "未完了の Investigation（Urgency 順）", "/app/rp_companion/workspace?investigation=$row.ID.value$"),
-    "v_owner": table("担当者別の状況", "ds_owner", "割当タスク＝ES でタスクを開始した人（owner）。クローズ率＝完了 ÷ 割当"),
-    "v_stalled_tbl": table("滞留タスク", "ds_stalled", None, "/app/rp_companion/workspace?investigation=$row.ID.value$"),
-    "v_quality": table("RP の品質（RP リンター）", "ds_quality", "RP 管理者が RP リンターを開いたときの判定結果", "/app/rp_companion/linter"),
-}
-W = 1440
-layout_items = [
-    ("v_title", 0, 0, W, 50),
-    ("v_open", 0, 50, 240, 110), ("v_rp", 240, 50, 240, 110), ("v_norp", 480, 50, 240, 110),
-    ("v_done", 720, 50, 240, 110), ("v_stalled", 960, 50, 240, 110), ("v_avg", 1200, 50, 240, 110),
-    ("v_progress", 0, 160, W, 340),
-    ("v_owner", 0, 500, 900, 300), ("v_stalled_tbl", 900, 500, 540, 300),
-    ("v_quality", 0, 800, W, 320),
-]
-definition = {
-    "title": "マネージャー：進捗・滞留",
-    "description": "RP Companion – SOC マネージャー向けの進捗・滞留・担当者別の状況",
-    "inputs": {"input_tr": {"type": "input.timerange", "title": "期間（この期間に更新があった Investigation が対象）", "options": {"token": "tr", "defaultValue": "-1y@d,now"}}},
-    "dataSources": ds,
-    "visualizations": viz,
-    "layout": {
-        "type": "grid",
-        "globalInputs": ["input_tr"],
-        "options": {"width": W},
-        "structure": [{"item": k, "type": "block", "position": {"x": x, "y": y, "w": w, "h": h}} for k, x, y, w, h in layout_items],
-    },
-}
-xml = '<dashboard version="2">\n  <label>マネージャー</label>\n  <description>進捗・滞留・担当者別の状況</description>\n  <definition><![CDATA[\n' + json.dumps(definition, ensure_ascii=False, indent=2) + '\n  ]]></definition>\n  <meta type="hiddenElements"><![CDATA[{"hideEdit": false, "hideOpenInSearch": false, "hideExport": false}]]></meta>\n</dashboard>\n'
-open('app/rp_companion/default/data/ui/views/manager.xml', 'w').write(xml)
-print('ok', len(xml))
+def build(lang):
+    T = (lambda s: EN.get(s, s)) if lang == 'en' else (lambda s: s)
+    QL = {k: tq(v) if lang == 'en' else v for k, v in Q.items()}
+
+    def search(q, chain=None):
+        if chain:
+            return {"type": "ds.chain", "options": {"extend": chain, "query": q}}
+        return {"type": "ds.search", "options": {"query": q, "queryParameters": {"earliest": "$tr.earliest$", "latest": "$tr.latest$"}}}
+
+    ds = {
+        "ds_inv": search(QL["ds_inv"]),
+        "ds_tasks": search(QL["ds_tasks"]),
+        "ds_kpi_open": search("| stats count", "ds_inv"),
+        "ds_kpi_rp": search('| where rp_count>0 | stats count', "ds_inv"),
+        "ds_kpi_norp": search('| where rp_count=0 | stats count', "ds_inv"),
+        "ds_kpi_done": search('| where status="Ended" | stats count', "ds_tasks"),
+        "ds_kpi_stalled": search('| where stalled=1 | stats count', "ds_tasks"),
+        "ds_kpi_avg": search('| where status="Ended" | stats avg(total_time_taken) as avg | eval avg=round(coalesce(avg,0)/60, 1)', "ds_tasks"),
+        "ds_progress": search(QL["ds_progress"]),
+        "ds_stalled": search(QL["ds_stalled"]),
+        "ds_owner": search(QL["ds_owner"]),
+        "ds_quality": {"type": "ds.search", "options": {"query": QL["ds_quality"]}},
+    }
+
+    def single(title, dsid, unit=None, color=None):
+        o = {"type": "splunk.singlevalue", "title": title, "dataSources": {"primary": dsid}, "options": {"majorFontSize": 40}}
+        if unit: o["options"]["unit"] = unit
+        if color: o["options"]["majorColor"] = color
+        return o
+
+    def table(title, dsid, desc=None, drill=None):
+        o = {"type": "splunk.table", "title": title, "dataSources": {"primary": dsid}, "options": {"count": 20}}
+        if desc: o["description"] = desc
+        if drill:
+            o["eventHandlers"] = [{"type": "drilldown.customUrl", "options": {"url": drill, "newTab": False}}]
+        return o
+
+    viz = {
+        "v_title": {"type": "splunk.markdown", "options": {"markdown": (T("[English](manager?lang=en) ｜ 日本語") + "　　" + T("**Response Plan の進捗と滞留**　Mission Control の履歴（`mc_history`）から集計しています。行をクリックするとワークスペースを開きます。滞留＝目安時間 × 2 を超えて対応中のタスク（目安時間は RP Companion のメタデータ）。"))}},
+        "v_open": single(T("対応中の Investigation"), "ds_kpi_open"),
+        "v_rp": single(T("RP 適用済み"), "ds_kpi_rp"),
+        "v_norp": single(T("RP 未適用（要対応）"), "ds_kpi_norp", color="#b26b00"),
+        "v_done": single(T("完了タスク"), "ds_kpi_done"),
+        "v_stalled": single(T("滞留タスク"), "ds_kpi_stalled", color="#c62828"),
+        "v_avg": single(T("平均タスク所要"), "ds_kpi_avg", unit=T("分")),
+        "v_progress": table(T("Investigation ごとの進捗"), "ds_progress", T("未完了の Investigation（Urgency 順）"), "/app/rp_companion/workspace?investigation=$row.ID.value$"),
+        "v_owner": table(T("担当者別の状況"), "ds_owner", T("割当タスク＝ES でタスクを開始した人（owner）。クローズ率＝完了 ÷ 割当")),
+        "v_stalled_tbl": table(T("滞留タスク"), "ds_stalled", None, "/app/rp_companion/workspace?investigation=$row.ID.value$"),
+        "v_quality": table(T("RP の品質（RP リンター）"), "ds_quality", T("RP 管理者が RP リンターを開いたときの判定結果"), "/app/rp_companion/linter"),
+    }
+    W = 1440
+    layout_items = [
+        ("v_title", 0, 0, W, 50),
+        ("v_open", 0, 50, 240, 110), ("v_rp", 240, 50, 240, 110), ("v_norp", 480, 50, 240, 110),
+        ("v_done", 720, 50, 240, 110), ("v_stalled", 960, 50, 240, 110), ("v_avg", 1200, 50, 240, 110),
+        ("v_progress", 0, 160, W, 340),
+        ("v_owner", 0, 500, 900, 300), ("v_stalled_tbl", 900, 500, 540, 300),
+        ("v_quality", 0, 800, W, 320),
+    ]
+    definition = {
+        "title": T("マネージャー：進捗・滞留"),
+        "description": T("RP Companion – SOC マネージャー向けの進捗・滞留・担当者別の状況"),
+        "inputs": {"input_tr": {"type": "input.timerange", "title": T("期間（この期間に更新があった Investigation が対象）"), "options": {"token": "tr", "defaultValue": "-1y@d,now"}}},
+        "dataSources": ds,
+        "visualizations": viz,
+        "layout": {
+            "type": "grid",
+            "globalInputs": ["input_tr"],
+            "options": {"width": W},
+            "structure": [{"item": k, "type": "block", "position": {"x": x, "y": y, "w": w, "h": h}} for k, x, y, w, h in layout_items],
+        },
+    }
+    xml = '<dashboard version="2">\n  <label>' + T("マネージャー") + '</label>\n  <description>' + T("進捗・滞留・担当者別の状況") + '</description>\n  <definition><![CDATA[\n' + json.dumps(definition, ensure_ascii=False, indent=2) + '\n  ]]></definition>\n  <meta type="hiddenElements"><![CDATA[{"hideEdit": false, "hideOpenInSearch": false, "hideExport": false}]]></meta>\n</dashboard>\n'
+    open(f'app/rp_companion/default/data/ui/views/manager_{lang}.xml', 'w').write(xml)
+    print('ok', lang, len(xml))
+
+
+for _lang in ('ja', 'en'):
+    build(_lang)

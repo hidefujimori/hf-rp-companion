@@ -30,6 +30,10 @@ Splunk Enterprise Security（ES 8.6 以降）の Response Plan を、アナリ�
 今後：AI Toolkit の `| ai` による AI 支援、
 SOAR 連携。
 
+## 表示言語
+
+画面は英語と日本語に対応しています。各画面右上の「English / 日本語」で切り替えます。選択はブラウザーに保存され（既定は英語）、Splunk Web も URL のロケール（`/en-US/`、`/ja-JP/`）で同じ言語になります。
+
 ## 必要な環境
 
 - Splunk Enterprise Security 8.6 以降（Mission Control 公開 API）

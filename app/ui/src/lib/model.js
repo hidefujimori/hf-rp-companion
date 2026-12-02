@@ -1,3 +1,4 @@
+import { tx, DATE_LOCALE } from './i18n';
 // Turns Mission Control API payloads + App KV metadata into what the workspace renders.
 import { kvGet, kvQuery, kvUpsert, currentUser } from './api';
 
@@ -154,17 +155,17 @@ export function savePrefs(prefs) {
 }
 
 export const fmtTime = (t) =>
-    t ? new Date(Number(t) * 1000).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+    t ? new Date(Number(t) * 1000).toLocaleString(DATE_LOCALE, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export function fmtDuration(sec) {
     if (sec == null || Number.isNaN(Number(sec))) return '—';
     const s = Math.max(0, Math.round(Number(sec)));
-    if (s < 60) return `${s}秒`;
+    if (s < 60) return tx('{0}秒', [s]);
     const m = Math.round(s / 60);
-    if (m < 60) return `${m}分`;
+    if (m < 60) return tx('{0}分', [m]);
     const h = Math.floor(m / 60);
-    if (h < 48) return `${h}時間${m % 60 ? `${m % 60}分` : ''}`;
-    return `${Math.floor(h / 24)}日${h % 24 ? `${h % 24}時間` : ''}`;
+    if (h < 48) return tx('{0}時間{1}', [h, m % 60 ? tx('{0}分', [m % 60]) : '']);
+    return tx('{0}日{1}', [Math.floor(h / 24), h % 24 ? tx('{0}時間', [h % 24]) : '']);
 }
 
 // Task description -> list of steps (used when no steps are defined in the KV metadata).

@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n';
 // Flow diagram with controls (lint overlay, status) and a detail strip for the selected task.
 // Used by the flow page and by the workspace overlay.
 import React, { useEffect, useMemo, useState } from 'react';
@@ -45,15 +46,15 @@ export default function FlowPanel({ plan, metaByTask, statusMode, initialTaskId,
         <div>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Switch appearance="toggle" selected={showLint} onClick={() => setShowLint(!showLint)} disabled={!dict}>
-                    リンターの指摘を表示{dict ? `（${lint.findings.length} 件）` : ''}
+                    {tx('リンターの指摘を表示')}{dict ? tx('（{0} 件）', [lint.findings.length]) : ''}
                 </Switch>
                 {statusMode && (
                     <Switch appearance="toggle" selected={showStatus} onClick={() => setShowStatus(!showStatus)}>
-                        対応状況を表示
+                        {tx('対応状況を表示')}
                     </Switch>
                 )}
             </div>
-            {dictError && <Message type="warning">辞書を読み込めないため、リンターの指摘は表示できません：{dictError}</Message>}
+            {dictError && <Message type="warning">{tx('辞書を読み込めないため、リンターの指摘は表示できません：')}{dictError}</Message>}
             <Legend />
             <FlowDiagram plan={plan} lint={lint.byTask} showLint={showLint} showStatus={showStatus} selectedTaskId={sel} onSelectTask={(id) => {
                     setSel(id);
@@ -64,7 +65,7 @@ export default function FlowPanel({ plan, metaByTask, statusMode, initialTaskId,
                     {planLevel.map((f) => (
                         <div key={f.rule_id}>
                             <Muted>
-                                [{SEVERITY_LABEL[f.severity]}] {f.rule_id} {f.title}：{f.items.map((i) => `${i.target_name}（${i.current} → ${i.proposed}）`).join('、')}
+                                [{SEVERITY_LABEL[f.severity]}] {f.rule_id} {f.title}{tx('：')}{f.items.map((i) => tx('{0}（{1} → {2}）', [i.target_name, i.current, i.proposed])).join(tx('、'))}
                             </Muted>
                         </div>
                     ))}
@@ -85,7 +86,7 @@ export default function FlowPanel({ plan, metaByTask, statusMode, initialTaskId,
                                 <strong>
                                     [{SEVERITY_LABEL[m.severity]}] {m.rule_id} {m.title}
                                 </strong>
-                                ：{m.item.current} → {m.item.proposed}
+                                {tx('：')}{m.item.current} → {m.item.proposed}
                                 <div>
                                     <Muted>{m.item.reason}</Muted>
                                 </div>

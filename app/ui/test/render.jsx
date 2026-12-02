@@ -21,3 +21,8 @@ const html = renderToString(sheet.collectStyles(<div>
   <WorkPane inv={inv} plan={plan} task={next} isNext record={null} onSaveRecord={() => {}} onToggleCriteria={() => {}} canEditMeta onMetaSaved={() => {}} prefs={prefs} onPrefs={() => {}} onPrev={() => {}} onNext={() => {}} />
 </div>));
 console.log('next=', next.id, 'html length', html.length, html.includes('Task b'), html.includes('Host'));
+if (process.env.RPC_LANG === 'en') {
+    const text = html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+    const ja = text.match(/[^\s]*[぀-ヿ一-鿿（）：][^\s]*/g) || [];
+    console.log('japanese left in EN render:', ja.length ? ja.slice(0, 20) : 'none');
+}

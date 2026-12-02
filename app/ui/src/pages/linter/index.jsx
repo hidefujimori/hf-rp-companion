@@ -1,3 +1,5 @@
+import { tx, ensureLocale } from '../../lib/i18n';
+import { LangBar } from '../../components/LangSwitch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import layout from '@splunk/react-page';
 import styled, { css } from 'styled-components';
@@ -145,7 +147,7 @@ function LinterPage() {
         const rec = await saveDecision(cur.plan, f, status, { items, metaByTask: cur.metaByTask, flatTasks: cur.lint.tasks });
         setState((s) => ({ ...s, decisions: { ...s.decisions, [decisionKey(cur.plan, f.rule_id)]: rec }, metaByTemplate: { ...s.metaByTemplate } }));
         const n = (rec.applied_task_ids || []).length;
-        setNotice(`${cur.plan.name}：${f.rule_id} ${f.title} を${STATUS_LABEL[status]}しました${n ? `（${n} タスクのメタデータを更新）` : ''}。`);
+        setNotice(tx('{0}：{1} {2} を{3}しました{4}。', [cur.plan.name, f.rule_id, f.title, STATUS_LABEL[status], n ? tx('（{0} タスクのメタデータを更新）', [n]) : '']));
         return rec;
     };
 
@@ -156,13 +158,14 @@ function LinterPage() {
 
     return (
         <Page>
+            <LangBar />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <Heading level={1} style={{ margin: 0 }}>
-                    RP リンター
+                    {tx('RP リンター')}
                 </Heading>
-                <Muted>Response Plan テンプレート {results.length} 件の品質チェック（ルールと辞書による判定）</Muted>
+                <Muted>{tx('Response Plan テンプレート {0} 件の品質チェック（ルールと辞書による判定）', [results.length])}</Muted>
                 <span style={{ flex: 1 }} />
-                <Button appearance="subtle" label="再判定" onClick={load} />
+                <Button appearance="subtle" label={tx('再判定')} onClick={load} />
             </div>
             {notice && (
                 <Message type="success" onRequestRemove={() => setNotice(null)}>
@@ -187,8 +190,8 @@ function LinterPage() {
                                 <span>{r.score.score}</span>
                             </div>
                             <Muted>
-                                {r.plan.template_status} · v{r.plan.version} · 高{r.score.count.high} 中{r.score.count.medium} 低{r.score.count.low}
-                                {r.plan.ai_generated ? ' · AI 生成' : ''}
+                                {r.plan.template_status} · v{r.plan.version} {tx('· 高 {0} 中 {1} 低 {2}', [r.score.count.high, r.score.count.medium, r.score.count.low])}
+                                {r.plan.ai_generated ? tx(' · AI 生成') : ''}
                             </Muted>
                         </Item>
                     ))}
@@ -196,19 +199,19 @@ function LinterPage() {
 
                 <Card>
                     <Head>
-                        指摘（{cur.plan.name}）
+                        {tx('指摘（{0}）', [cur.plan.name])}
                         <div>
                             <Muted>
-                                {cur.lint.tasks.length} タスク · 種類を判定できないタスク {cur.lint.tasks.filter((t) => !t.kind).length} 件
+                                {tx('{0} タスク · 種類を判定できないタスク {1} 件', [cur.lint.tasks.length, cur.lint.tasks.filter((t) => !t.kind).length])}
                             </Muted>
                         </div>
                     </Head>
-                    {cur.lint.findings.length === 0 && <div style={{ padding: 10 }}>指摘はありません。</div>}
+                    {cur.lint.findings.length === 0 && <div style={{ padding: 10 }}>{tx('指摘はありません。')}</div>}
                     {['high', 'medium', 'low'].map((sev) =>
                         bySev(sev).length ? (
                             <div key={sev}>
                                 <div style={{ padding: '6px 10px 2px' }}>
-                                    <Muted>重大度：{SEVERITY_LABEL[sev]}</Muted>
+                                    <Muted>{tx('重大度：')}{SEVERITY_LABEL[sev]}</Muted>
                                 </div>
                                 {bySev(sev).map((f) => {
                                     const d = cur.decisions[f.rule_id];
@@ -219,7 +222,7 @@ function LinterPage() {
                                                 <span style={{ flex: 1 }}>
                                                     {f.rule_id} {f.title}
                                                 </span>
-                                                <Muted>{f.items.length} 件</Muted>
+                                                <Muted>{tx('{0} 件', [f.items.length])}</Muted>
                                                 {d && <Chip tone={d.status === 'rejected' ? undefined : 'done'}>{STATUS_LABEL[d.status]}</Chip>}
                                             </div>
                                         </Item>
@@ -229,7 +232,7 @@ function LinterPage() {
                         ) : null
                     )}
                     <div style={{ padding: 10 }}>
-                        <Muted>スコア：100 − 高 15 × 件数 − 中 6 × 件数 − 低 2 × 件数（却下した指摘は除外）。A ≥ 90、B ≥ 75、C ≥ 60、D &lt; 60。</Muted>
+                        <Muted>{tx('スコア：100 − 高 15 × 件数 − 中 6 × 件数 − 低 2 × 件数（却下した指摘は除外）。A ≥ 90、B ≥ 75、C ≥ 60、D &lt; 60。')}</Muted>
                     </div>
                 </Card>
 
@@ -250,4 +253,4 @@ function LinterPage() {
     );
 }
 
-layout(<LinterPage />, { pageTitle: 'RP Companion - RP リンター', navLayout: 'auto' });
+if (ensureLocale()) layout(<LinterPage />, { pageTitle: tx('RP Companion - RP リンター'), navLayout: 'auto' });

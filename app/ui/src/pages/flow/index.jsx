@@ -1,3 +1,5 @@
+import { tx, ensureLocale } from '../../lib/i18n';
+import { LangBar } from '../../components/LangSwitch';
 import React, { useEffect, useState } from 'react';
 import layout from '@splunk/react-page';
 import styled from 'styled-components';
@@ -33,13 +35,13 @@ function FlowPage() {
                 let rp;
                 if (invId) {
                     inv = await mc.investigation(invId);
-                    if (!inv) throw new Error(`${invId} が見つかりません`);
+                    if (!inv) throw new Error(tx('{0} が見つかりません', [invId]));
                     rp = (inv.response_plans || [])[Number(q.get('rp') || 0)];
-                    if (!rp) throw new Error('この Investigation には Response Plan が適用されていません');
+                    if (!rp) throw new Error(tx('この Investigation には Response Plan が適用されていません'));
                 } else if (planId) {
                     rp = await mc.responsePlan(planId);
                 } else {
-                    throw new Error('URL に ?investigation=ES-xxxxx または ?plan=<RP の ID> を指定してください');
+                    throw new Error(tx('URL に ?investigation=ES-xxxxx または ?plan=<RP の ID> を指定してください'));
                 }
                 const meta = await loadTaskMeta(rp.template_id);
                 setData({ inv, rp, meta, plan: buildPlan(inv, rp, meta) });
@@ -54,17 +56,18 @@ function FlowPage() {
     const { inv, rp, plan, meta } = data;
     return (
         <Page>
+            <LangBar />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
                 {invId ? (
-                    <Button appearance="subtle" label="← ワークスペースに戻る" to={`workspace?investigation=${encodeURIComponent(invId)}`} />
+                    <Button appearance="subtle" label={tx('← ワークスペースに戻る')} to={`workspace?investigation=${encodeURIComponent(invId)}`} />
                 ) : (
-                    <Button appearance="subtle" label="← RP リンターに戻る" to={`linter?plan=${encodeURIComponent(planId)}`} />
+                    <Button appearance="subtle" label={tx('← RP リンターに戻る')} to={`linter?plan=${encodeURIComponent(planId)}`} />
                 )}
                 <Heading level={1} style={{ margin: 0, fontSize: 20 }}>
-                    全体フロー図：{rp.name}
+                    {tx('全体フロー図：')}{rp.name}
                 </Heading>
                 <Muted>
-                    {invId ? `${inv.investigation_id}：${inv.name} · ${plan.done}/${plan.total} 完了` : `${rp.template_status} · v${rp.version} · ${plan.total} タスク`}
+                    {invId ? tx('{0}：{1} · {2}/{3} 完了', [inv.investigation_id, inv.name, plan.done, plan.total]) : tx('{0} · v{1} · {2} タスク', [rp.template_status, rp.version, plan.total])}
                 </Muted>
             </div>
             <FlowPanel plan={plan} metaByTask={meta} statusMode={!!invId} />
@@ -72,4 +75,4 @@ function FlowPage() {
     );
 }
 
-layout(<FlowPage />, { pageTitle: 'RP Companion - 全体フロー図', navLayout: 'auto' });
+if (ensureLocale()) layout(<FlowPage />, { pageTitle: tx('RP Companion - 全体フロー図'), navLayout: 'auto' });
