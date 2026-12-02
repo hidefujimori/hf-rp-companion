@@ -10,6 +10,7 @@ import { createURL } from '@splunk/splunk-utils/url';
 import { Card, Muted, Chip, RichText, STATUS_LABEL, statusTone } from './ui';
 import { fmtTime, fmtDuration, stepsFromDescription, DONE } from '../../lib/model';
 import MetaEditor from './MetaEditor';
+import { SearchRunner, ActionRunner, PlaybookRunner } from './RunPanels';
 import { nextActions, recordToNote } from '../../lib/esWrite';
 import { currentUser } from '../../lib/api';
 
@@ -151,7 +152,7 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
     );
 }
 
-function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes }) {
+function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes, soarAvailable, onSaveNote }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => setEditing(false), [task && task.id]);
     if (!task) return <Message type="success">すべてのタスクが完了しています。</Message>;
@@ -233,33 +234,22 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
             {searches.length > 0 && (
                 <>
                     <H>関連サーチ</H>
-                    {searches.map((s, i) => (
+                    {searches.map((sr, i) => (
                         // eslint-disable-next-line react/no-array-index-key
-                        <div key={i}>
-                            <a href={searchURL(s.spl)} target="_blank" rel="noopener noreferrer">
-                                {s.label}
-                            </a>{' '}
-                            <Muted>
-                                <code>{s.spl.slice(0, 120)}</code>
-                            </Muted>
-                        </div>
+                        <SearchRunner key={`${task.id}:${i}`} search={sr} onSaveNote={onSaveNote} canWrite={canWrite} />
                     ))}
                 </>
             )}
 
             {(actions.length > 0 || playbooks.length > 0) && (
                 <>
-                    <H>SOAR（実行は ES の画面から）</H>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {actions.map((a) => (
-                            <Chip key={a.id} title={a.description}>
-                                ⚡ {a.name}
-                            </Chip>
-                        ))}
-                        {playbooks.map((p) => (
-                            <Chip key={p.id || p.name}>▶ {p.name || p.playbook_name}</Chip>
-                        ))}
-                    </div>
+                    <H>SOAR{soarAvailable ? '' : '（SOAR 未接続のため実行できません）'}</H>
+                    {actions.map((a) => (
+                        <ActionRunner key={`${task.id}:${a.id}`} inv={inv} action={a} soarAvailable={soarAvailable} />
+                    ))}
+                    {playbooks.map((pb) => (
+                        <PlaybookRunner key={`${task.id}:${pb.id || pb.playbook_id || pb.name}`} inv={inv} playbook={pb} soarAvailable={soarAvailable} />
+                    ))}
                 </>
             )}
 

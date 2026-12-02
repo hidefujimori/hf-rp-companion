@@ -379,6 +379,13 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         onTaskAction={onTaskAction}
                         onSaveRecordToES={onSaveRecordToES}
                         notes={task && taskNotes.taskId === task.id ? taskNotes.items : null}
+                        soarAvailable={!!(tiers && tiers.soar)}
+                        onSaveNote={async (note) => {
+                            await addTaskNote(taskRef, note).catch((e) => {
+                                throw new Error(explainError(e));
+                            });
+                            await refresh();
+                        }}
                         canEditMeta={canEditMeta}
                         onMetaSaved={(taskId, m) => setMeta((x) => ({ ...x, [taskId]: m }))}
                         prefs={prefs}
