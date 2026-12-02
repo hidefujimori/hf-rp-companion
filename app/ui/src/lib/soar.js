@@ -5,16 +5,49 @@ import { restGet, restPostJSON, MC_NS } from './api';
 
 const P = 'v1/soar';
 
+let catalogPromise = null;
+// SOAR apps / actions / assets (what the ES "add action" dialog uses). Cached per page load.
+export function getCatalog() {
+    catalogPromise =
+        catalogPromise ||
+        restGet(`${P}/build_action`, { ns: MC_NS }).then((d) => ({
+            apps: (d.apps || []).map((a) => ({ id: a.id, name: a.name })),
+            actions: (d.actions || []).map((a) => ({ id: a.id, action: a.action, app: a.app, parameters: a.parameters || {} })),
+            assets: (d.assets || []).map((a) => ({ id: a.id, name: a.name, app: a.app })),
+        }));
+    return catalogPromise;
+}
+
+// A plan's suggested action stores app/asset ids from the SOAR where the plan was built.
+// Like the ES dialog, resolve by name ("<action> - <app name>") against this SOAR.
+export async function resolveAction(sug) {
+    const cat = await getCatalog();
+    const [actName, appName] = String(sug.name || '')
+        .split(/ - (?!.* - )/)
+        .map((x) => x.trim());
+    const action = sug.type || actName;
+    const app = cat.apps.find((a) => a.name === appName) || cat.apps.find((a) => a.id === sug.app_id);
+    if (!app) return { error: `SOAR にアプリ「${appName || sug.app_id}」がありません`, action };
+    const def = cat.actions.find((a) => a.app === app.id && a.action === action);
+    if (!def) return { error: `アプリ「${app.name}」にアクション「${action}」がありません`, action, app };
+    const assets = cat.assets.filter((a) => a.app === app.id);
+    if (!assets.length) return { error: `アプリ「${app.name}」のアセットが SOAR に設定されていません`, action, app, def };
+    const asset = assets.find((a) => a.id === sug.asset) || assets[0];
+    return { action, app, def, assets, asset };
+}
+
 // action: a task suggestion { action (id), type (action name), name, app_id, asset, parameters: [ {...} ] }
-export async function runAction(guid, action, parameters) {
-    const actionName = action.type || action.action_name || action.name;
+export async function runAction(guid, action, parameters, resolved) {
+    const actionName = (resolved && resolved.action) || action.type || action.action_name || action.name;
+    const appId = resolved ? resolved.app.id : action.app_id;
+    const assetId = resolved ? resolved.asset.id : action.asset;
     const body = {
         container_id: guid,
         investigation_id: guid,
         action: actionName,
         type: actionName,
         name: `user initiated ${actionName} action`,
-        targets: [{ app_id: action.app_id, assets: [action.asset], parameters }],
+        targets: [{ app_id: appId, assets: [assetId], parameters }],
     };
     const r = await restPostJSON(`${P}/action_run`, body, { ns: MC_NS });
     if (!r || !r.action_run_id) throw new Error((r && r.message) || 'アクションを開始できませんでした');

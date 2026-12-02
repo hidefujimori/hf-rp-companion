@@ -1,12 +1,12 @@
 // Run related searches and SOAR actions / playbooks from the Next Action card.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Button from '@splunk/react-ui/Button';
 import Message from '@splunk/react-ui/Message';
 import TextArea from '@splunk/react-ui/TextArea';
 import Select from '@splunk/react-ui/Select';
 import { createURL } from '@splunk/splunk-utils/url';
 import { oneshot } from '../../lib/api';
-import { runAction, getActionRun, runPlaybook, getPlaybookRun, waitFor } from '../../lib/soar';
+import { runAction, getActionRun, runPlaybook, getPlaybookRun, waitFor, resolveAction } from '../../lib/soar';
 import { Card, Muted, Chip } from './ui';
 
 const RANGES = [
@@ -130,6 +130,13 @@ export function ActionRunner({ inv, action, soarAvailable }) {
     const [open, setOpen] = useState(false);
     const [confirm, setConfirm] = useState(false);
     const [state, setState] = useState(null);
+    const [res, setRes] = useState(null);
+    useEffect(() => {
+        if (!open || res) return;
+        resolveAction(action)
+            .then(setRes)
+            .catch((e) => setRes({ error: e.message }));
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const run = async () => {
         setConfirm(false);
@@ -143,7 +150,7 @@ export function ActionRunner({ inv, action, soarAvailable }) {
         }
         setState({ status: 'running', message: '実行を依頼しました…' });
         try {
-            const id = await runAction(inv.investigation_guid, action, p);
+            const id = await runAction(inv.investigation_guid, action, p, res);
             const s = await waitFor(getActionRun, id, (x) => setState({ id, ...x }));
             setState({ id, ...s });
         } catch (e) {
@@ -160,13 +167,25 @@ export function ActionRunner({ inv, action, soarAvailable }) {
             </div>
             {open && (
                 <Card style={{ padding: 8, marginTop: 4 }}>
-                    <Muted>
-                        アクション：{action.type || action.name} · アセット ID {action.asset} · パラメーター（JSON。Investigation の値に書き換えてから実行）
-                    </Muted>
+                    {!res && <Muted>SOAR のアプリとアセットを確認しています…</Muted>}
+                    {res && res.error && <Message type="error">{res.error}（RP の設定を SOAR の構成に合わせてください）</Message>}
+                    {res && !res.error && (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+                            <span>
+                                アクション：<strong>{res.action}</strong> · アプリ：<strong>{res.app.name}</strong> · アセット：
+                            </span>
+                            <Select value={String(res.asset.id)} onChange={(e, { value }) => setRes({ ...res, asset: res.assets.find((a) => String(a.id) === value) })}>
+                                {res.assets.map((a) => (
+                                    <Select.Option key={a.id} label={a.name} value={String(a.id)} />
+                                ))}
+                            </Select>
+                        </div>
+                    )}
+                    <Muted>パラメーター（JSON。Investigation の値に書き換えてから実行）{res && res.def ? `：${Object.keys(res.def.parameters).join(', ')}` : ''}</Muted>
                     <TextArea rowsMin={3} rowsMax={12} value={params} onChange={(e, { value }) => setParams(value)} />
                     <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                         {!confirm ? (
-                            <Button appearance="primary" label="実行" onClick={() => setConfirm(true)} disabled={state && state.status === 'running'} />
+                            <Button appearance="primary" label="実行" onClick={() => setConfirm(true)} disabled={(state && state.status === 'running') || !res || !!res.error} />
                         ) : (
                             <>
                                 <Button appearance="destructive" label="SOAR で実行する" onClick={run} />
