@@ -90,15 +90,18 @@ const Grade = styled.span`
   background: ${(p) => GRADE_COLOR[p.grade] || "#6b7280"};
 `;
 
-function useWide(ref, min) {
+// Returns [ref callback, wide]. A callback ref so the observer attaches when the grid
+// actually mounts (it is not rendered while the page is still loading).
+function useWide(min) {
+  const [el, setEl] = useState(null);
   const [wide, setWide] = useState(false);
   useEffect(() => {
-    if (!ref.current || typeof ResizeObserver === "undefined") return undefined;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= min));
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, min]);
-  return wide;
+  }, [el, min]);
+  return [setEl, wide];
 }
 
 function LinterPage() {
@@ -110,8 +113,7 @@ function LinterPage() {
   );
   const [ruleId, setRuleId] = useState(null);
   const [notice, setNotice] = useState(null);
-  const gridRef = useRef(null);
-  const wide = useWide(gridRef, 1000);
+  const [gridRef, wide] = useWide(1000);
 
   const load = useCallback(async () => {
     setError(null);
