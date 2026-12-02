@@ -1,4 +1,5 @@
-import { tx } from '../../lib/i18n';
+import { tx, LANG } from '../../lib/i18n';
+import { SEVERITY_LABEL } from '../../lib/lint/rules';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
 
@@ -12,6 +13,9 @@ export const APPLY_NOTE = {
     manual: tx('担当者が手で対応'),
     plan_purpose: tx('RP の目的を App に保存'),
 };
+
+// One letter in the badge (高/中/低 or H/M/L); the full label goes in the title.
+export const sevShort = (sev) => (LANG === 'en' ? { high: 'H', medium: 'M', low: 'L' }[sev] : SEVERITY_LABEL[sev]);
 
 export const Sev = styled.span`
     display: inline-block;
