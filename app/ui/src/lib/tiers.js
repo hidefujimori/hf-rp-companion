@@ -179,6 +179,18 @@ export async function checkPermissions() {
         detail: api.ok ? `Response Plan テンプレート ${api.value.total ?? '?'} 件` : api.error,
     });
 
+    const soarRun = await safe(() => restGet('v1/soar/build_action', { ns: MC_NS }));
+    rows.push({
+        id: 'soarRun',
+        name: 'SOAR の実行（アクション・Playbook）',
+        status: soarRun.ok ? 'ok' : soarRun.status === 403 ? 'warn' : 'na',
+        detail: soarRun.ok
+            ? '実行できます'
+            : soarRun.status === 403
+              ? '権限がありません（ES の SOAR 連携ロール es_soar_integration などが必要）。タスク操作・ノートは利用できます'
+              : 'SOAR 未接続、または判定できません',
+    });
+
     const kv = await safe(() => kvGet('rpc_settings', 'global'));
     rows.push({
         id: 'kv',

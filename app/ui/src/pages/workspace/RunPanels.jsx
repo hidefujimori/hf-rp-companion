@@ -6,7 +6,7 @@ import TextArea from '@splunk/react-ui/TextArea';
 import Select from '@splunk/react-ui/Select';
 import { createURL } from '@splunk/splunk-utils/url';
 import { oneshot } from '../../lib/api';
-import { runAction, getActionRun, runPlaybook, getPlaybookRun, waitFor, resolveAction } from '../../lib/soar';
+import { runAction, getActionRun, runPlaybook, getPlaybookRun, waitFor, resolveAction, listEsPlaybooks, automationHistory } from '../../lib/soar';
 import { Card, Muted, Chip } from './ui';
 
 const RANGES = [
@@ -213,7 +213,7 @@ export function ActionRunner({ inv, action, soarAvailable }) {
     );
 }
 
-export function PlaybookRunner({ inv, playbook, soarAvailable }) {
+export function PlaybookRunner({ inv, playbook, soarAvailable, onDone }) {
     const [confirm, setConfirm] = useState(false);
     const [state, setState] = useState(null);
     const label = playbook.name || playbook.playbook_name || playbook.playbook_id;
@@ -225,6 +225,7 @@ export function PlaybookRunner({ inv, playbook, soarAvailable }) {
             const id = await runPlaybook(inv.investigation_guid, playbook);
             const s = await waitFor(getPlaybookRun, id, (x) => setState({ id, ...x }));
             setState({ id, ...s });
+            if (onDone) onDone();
         } catch (e) {
             setState({ error: e.message });
         }
@@ -258,5 +259,81 @@ export function PlaybookRunner({ inv, playbook, soarAvailable }) {
                 </div>
             )}
         </div>
+    );
+}
+
+// Investigation-level automation: run any ES playbook (like ES "Run playbook") and recent history.
+export function AutomationPanel({ inv, soarState, onClose }) {
+    const [playbooks, setPlaybooks] = React.useState(null);
+    const [sel, setSel] = React.useState('');
+    const [history, setHistory] = React.useState(null);
+    const [error, setError] = React.useState(null);
+    const [runKey, setRunKey] = React.useState(0);
+
+    const loadHistory = () =>
+        automationHistory(inv.investigation_guid)
+            .then(setHistory)
+            .catch((e) => setError(e.message));
+    React.useEffect(() => {
+        if (soarState !== 'ok') return;
+        listEsPlaybooks()
+            .then((p) => {
+                setPlaybooks(p);
+                if (p.length) setSel(String(p[0].id));
+            })
+            .catch((e) => setError(e.message));
+        loadHistory();
+    }, [soarState]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const pb = playbooks && playbooks.find((p) => String(p.id) === sel);
+    return (
+        <Card style={{ padding: 12, marginTop: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <strong>自動化（SOAR）</strong>
+                <Muted>Investigation 全体に対して Playbook を実行します（ES の「Run playbook」と同じ）</Muted>
+                <span style={{ flex: 1 }} />
+                <Button appearance="subtle" label="閉じる" onClick={onClose} />
+            </div>
+            {soarState === 'unpaired' && <Message type="info">SOAR が接続されていないため使えません。</Message>}
+            {soarState === 'forbidden' && <Message type="warning">SOAR を実行する権限がありません（ES の SOAR 連携ロールが必要です）。</Message>}
+            {error && <Message type="error">{error}</Message>}
+            {soarState === 'ok' && (
+                <>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                        {!playbooks && <Muted>Playbook を読み込んでいます…</Muted>}
+                        {playbooks && playbooks.length === 0 && <Muted>ES 用（type: es）の Playbook がありません。</Muted>}
+                        {playbooks && playbooks.length > 0 && (
+                            <Select value={sel} onChange={(e, { value }) => { setSel(value); setRunKey((k) => k + 1); }}>
+                                {playbooks.map((p) => (
+                                    <Select.Option key={p.id} label={`${p.repo}/${p.name}`} value={String(p.id)} />
+                                ))}
+                            </Select>
+                        )}
+                    </div>
+                    {pb && (
+                        <div style={{ marginTop: 6 }}>
+                            {pb.description && <Muted>{pb.description}</Muted>}
+                            <PlaybookRunner key={`${pb.id}:${runKey}`} inv={inv} playbook={pb} soarAvailable onDone={loadHistory} />
+                        </div>
+                    )}
+                    <div style={{ marginTop: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <strong style={{ fontSize: 13 }}>実行履歴</strong>
+                            <Button appearance="subtle" label="更新" onClick={loadHistory} />
+                        </div>
+                        {!history && <Muted>読み込み中…</Muted>}
+                        {history && history.length === 0 && <Muted>まだありません。</Muted>}
+                        {history &&
+                            history.slice(0, 10).map((h) => (
+                                <div key={`${h.modal_name}:${h.id}`} style={{ fontSize: 12, padding: '3px 0', borderTop: '1px solid rgba(127,127,127,.2)' }}>
+                                    <Chip tone={STATUS_TONE[h.status]}>{h.status}</Chip> {h.data_type === 'playbook' ? '▶' : '⚡'} {h.name} <Muted>
+                                        {h.owner_name} · {new Date(h.created_at).toLocaleString('ja-JP')}
+                                    </Muted>
+                                </div>
+                            ))}
+                    </div>
+                </>
+            )}
+        </Card>
     );
 }

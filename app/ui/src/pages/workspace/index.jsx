@@ -25,6 +25,7 @@ import StatusPane from './StatusPane';
 import WorkPane from './WorkPane';
 import { Chip, Muted, ProgressBar } from './ui';
 import FlowPanel from '../../components/FlowPanel';
+import { AutomationPanel } from './RunPanels';
 import { getTask, startTask, endTask, reopenTask, setOwner, addTaskNote, listTaskNotes, probeTaskApi, explainError } from '../../lib/esWrite';
 
 const POLL_MS = 30000;
@@ -162,6 +163,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [updatedAt, setUpdatedAt] = useState(null);
     const [flowOpen, setFlowOpen] = useState(false);
     const [canWrite, setCanWrite] = useState(null);
+    const [autoOpen, setAutoOpen] = useState(false);
     const [taskNotes, setTaskNotes] = useState({ taskId: null, items: null });
     useEffect(() => {
         if (!flowOpen) return undefined;
@@ -321,7 +323,15 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? '（なし）' : ''}</Chip>
                 <Muted>{updatedAt ? `更新 ${updatedAt.toLocaleTimeString('ja-JP')}` : ''}</Muted>
                 <Button appearance="subtle" label="再読み込み" onClick={refresh} />
+                {tiers && tiers.soar && <Button appearance="secondary" label="Playbook を実行…" onClick={() => setAutoOpen(!autoOpen)} />}
             </div>
+            {autoOpen && (
+                <AutomationPanel
+                    inv={inv}
+                    soarState={!tiers || !tiers.soar ? 'unpaired' : tiers.soarRun === false ? 'forbidden' : 'ok'}
+                    onClose={() => setAutoOpen(false)}
+                />
+            )}
             {error && <Message type="warning">最新の状態を取得できませんでした：{error}</Message>}
 
             {!rp && (
