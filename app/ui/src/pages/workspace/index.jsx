@@ -25,7 +25,7 @@ import StatusPane from './StatusPane';
 import WorkPane from './WorkPane';
 import { Chip, Muted, ProgressBar } from './ui';
 import FlowPanel from '../../components/FlowPanel';
-import { getTask, startTask, endTask, reopenTask, setOwner, addTaskNote, probeTaskApi, explainError } from '../../lib/esWrite';
+import { getTask, startTask, endTask, reopenTask, setOwner, addTaskNote, listTaskNotes, probeTaskApi, explainError } from '../../lib/esWrite';
 
 const POLL_MS = 30000;
 const RP_ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_rp_admin', 'rpc_admin'];
@@ -158,6 +158,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [updatedAt, setUpdatedAt] = useState(null);
     const [flowOpen, setFlowOpen] = useState(false);
     const [canWrite, setCanWrite] = useState(null);
+    const [taskNotes, setTaskNotes] = useState({ taskId: null, items: null });
     useEffect(() => {
         if (!flowOpen) return undefined;
         const onKey = (e) => e.key === 'Escape' && setFlowOpen(false);
@@ -204,6 +205,21 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         const t = plan.tasks[0];
         probeTaskApi({ guid: inv.investigation_guid, rpId: plan.rp.id, phaseId: t.phaseId, taskId: t.id }).then(setCanWrite);
     }, [probeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Task notes are not included in the investigation payload: read them per task (public API).
+    const curTask = plan ? plan.tasks.find((t) => t.id === selectedTaskId) || pickNextTask(plan) : null;
+    const notesKey = curTask ? `${inv.investigation_guid}:${plan.rp.id}:${curTask.id}:${updatedAt ? updatedAt.getTime() : 0}` : null;
+    useEffect(() => {
+        if (!notesKey) return;
+        const ref = { guid: inv.investigation_guid, rpId: plan.rp.id, phaseId: curTask.phaseId, taskId: curTask.id };
+        let alive = true;
+        listTaskNotes(ref)
+            .then((items) => alive && setTaskNotes({ taskId: curTask.id, items }))
+            .catch(() => alive && setTaskNotes({ taskId: curTask.id, items: [] }));
+        return () => {
+            alive = false;
+        };
+    }, [notesKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const next = plan ? pickNextTask(plan) : null;
     const task = plan ? plan.tasks.find((t) => t.id === selectedTaskId) || next : null;
     const phaseId = selectedPhaseId === undefined ? plan && plan.currentPhaseId : selectedPhaseId;
@@ -341,6 +357,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         canWrite={canWrite}
                         onTaskAction={onTaskAction}
                         onSaveRecordToES={onSaveRecordToES}
+                        notes={task && taskNotes.taskId === task.id ? taskNotes.items : null}
                         canEditMeta={canEditMeta}
                         onMetaSaved={(taskId, m) => setMeta((x) => ({ ...x, [taskId]: m }))}
                         prefs={prefs}

@@ -58,7 +58,7 @@ function searchURL(spl) {
 const ACTION_LABEL = { start: '開始', end: '完了', reopen: '再開' };
 
 // Start / end / reopen and owner, written to ES with the same API as the ES Response tab.
-function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction }) {
+function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, notes }) {
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState(null);
     const [confirmEnd, setConfirmEnd] = useState(false);
@@ -82,9 +82,9 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction }) 
         setBusy(false);
     };
 
-    const notesCount = (task.notes || []).length;
+    const notesCount = (notes || []).length;
     const unchecked = criteria.filter((c) => !checked.has(c.id));
-    const needsNote = task.is_note_required && notesCount === 0;
+    const needsNote = task.is_note_required && notes != null && notesCount === 0;
     const actions = nextActions(task.status);
 
     const onEnd = () => {
@@ -113,7 +113,7 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction }) 
                     <Button appearance="primary" label={task.status === 'Reopened' ? '開始（再開後）' : '開始'} onClick={() => run('start')} disabled={busy || canWrite == null} />
                 )}
                 {actions.includes('end') && (
-                    <Button appearance="primary" label="完了" onClick={onEnd} disabled={busy || needsNote || canWrite == null} />
+                    <Button appearance="primary" label="完了" onClick={onEnd} disabled={busy || needsNote || notes == null || canWrite == null} />
                 )}
                 {actions.includes('reopen') && <Button appearance="secondary" label="再開" onClick={() => run('reopen')} disabled={busy || canWrite == null} />}
                 {task.status !== 'Ended' && task.owner !== currentUser && (
@@ -151,7 +151,7 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction }) 
     );
 }
 
-function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction }) {
+function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => setEditing(false), [task && task.id]);
     if (!task) return <Message type="success">すべてのタスクが完了しています。</Message>;
@@ -270,6 +270,7 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                 checked={checked}
                 canWrite={canWrite}
                 onTaskAction={onTaskAction}
+                notes={notes}
             />
             {canEditMeta && (
                 <div style={{ marginTop: 8 }}>
@@ -281,11 +282,18 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
     );
 }
 
+function authorName(n) {
+    const a = n.author || n.created_by || n.user;
+    if (!a) return '';
+    if (typeof a === 'string') return a;
+    return a.realname || a.username || '';
+}
+
 function fieldWidth(type) {
     return type === 'text' ? '100%' : 'calc(50% - 6px)';
 }
 
-function RecordPanel({ task, record, onSave, onSaveToES, canWrite }) {
+function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
     const m = (task && task.meta) || {};
     const fields = Array.isArray(m.record_fields) ? m.record_fields : [];
     const [values, setValues] = useState({});
@@ -325,7 +333,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite }) {
         }
         setBusy(false);
     };
-    const esNotes = task.notes || [];
+    const esNotes = notes || [];
 
     return (
         <div>
@@ -380,7 +388,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite }) {
                 </Muted>
             </div>
             <div style={{ marginTop: 10 }}>
-                <strong style={{ fontSize: 13 }}>ES のタスクノート（{esNotes.length} 件）</strong>
+                <strong style={{ fontSize: 13 }}>ES のタスクノート（{notes == null ? '読み込み中' : `${esNotes.length} 件`}）</strong>
                 {esNotes.length === 0 && (
                     <div>
                         <Muted>まだありません。</Muted>
@@ -393,7 +401,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite }) {
                             <div>
                                 <strong>{n.title || '（無題）'}</strong>{' '}
                                 <Muted>
-                                    {n.author || n.created_by || n.user || ''} {fmtTime(n.create_time)}
+                                    {authorName(n)} {fmtTime(n.create_time)}
                                 </Muted>
                             </div>
                             <div style={{ whiteSpace: 'pre-wrap' }}>{String(n.content || '').slice(0, 1200)}</div>
@@ -463,7 +471,7 @@ export default function WorkPane(props) {
                     onKeyDown={onKey}
                 />}
                 <div style={stacked ? { marginTop: 16, borderTop: '1px solid rgba(127,127,127,.3)', paddingTop: 12 } : { flex: `0 0 ${width}px`, minWidth: MIN_RECORD, paddingLeft: 8 }}>
-                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} onSaveToES={props.onSaveRecordToES} canWrite={props.canWrite} />
+                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} onSaveToES={props.onSaveRecordToES} canWrite={props.canWrite} notes={props.notes} />
                 </div>
             </Split>
         </Card>

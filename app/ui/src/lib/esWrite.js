@@ -70,7 +70,7 @@ export function recordToNote(task, fields, values, memo, criteria, checked) {
     }
     lines.push('');
     lines.push('_RP Companion から記録_');
-    return { title: `${task.name}`.slice(0, 240), content: lines.join('\n').slice(0, 10000) };
+    return { title: `記録（RP Companion）`, content: lines.join('\n').slice(0, 10000) };
 }
 
 // Turns a Mission Control error into a readable message.
