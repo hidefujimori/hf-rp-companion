@@ -243,12 +243,12 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
 
             {(actions.length > 0 || playbooks.length > 0) && (
                 <>
-                    <H>SOAR{soarAvailable ? '' : '（SOAR 未接続のため実行できません）'}</H>
+                    <H>SOAR{soarAvailable === 'ok' ? '' : soarAvailable === 'forbidden' ? '（SOAR を実行する権限がありません。ES の SOAR 連携ロールが必要です）' : '（SOAR 未接続のため実行できません）'}</H>
                     {actions.map((a) => (
-                        <ActionRunner key={`${task.id}:${a.id}`} inv={inv} action={a} soarAvailable={soarAvailable} />
+                        <ActionRunner key={`${task.id}:${a.id}`} inv={inv} action={a} soarAvailable={soarAvailable === 'ok'} />
                     ))}
                     {playbooks.map((pb) => (
-                        <PlaybookRunner key={`${task.id}:${pb.id || pb.playbook_id || pb.name}`} inv={inv} playbook={pb} soarAvailable={soarAvailable} />
+                        <PlaybookRunner key={`${task.id}:${pb.id || pb.playbook_id || pb.name}`} inv={inv} playbook={pb} soarAvailable={soarAvailable === 'ok'} />
                     ))}
                 </>
             )}

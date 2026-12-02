@@ -140,7 +140,11 @@ function useTierChips() {
             restGet('v1/soar/health', { ns: { owner: 'nobody', app: 'missioncontrol' } })
                 .then((v) => /"[^"]*pair[^"]*"\s*:\s*true/i.test(JSON.stringify(v)))
                 .catch(() => false),
-        ]).then(([ai, soar]) => setT({ ai, soar }));
+            // Whether this user may run SOAR actions/playbooks (403 without the ES SOAR capabilities).
+            restGet('v1/soar/build_action', { ns: { owner: 'nobody', app: 'missioncontrol' } })
+                .then(() => true)
+                .catch((e) => (e.status === 403 ? false : null)),
+        ]).then(([ai, soar, soarRun]) => setT({ ai, soar, soarRun }));
     }, []);
     return t;
 }
@@ -379,7 +383,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         onTaskAction={onTaskAction}
                         onSaveRecordToES={onSaveRecordToES}
                         notes={task && taskNotes.taskId === task.id ? taskNotes.items : null}
-                        soarAvailable={!!(tiers && tiers.soar)}
+                        soarAvailable={tiers ? (!tiers.soar ? 'unpaired' : tiers.soarRun === false ? 'forbidden' : 'ok') : 'unpaired'}
                         onSaveNote={async (note) => {
                             await addTaskNote(taskRef, note).catch((e) => {
                                 throw new Error(explainError(e));
