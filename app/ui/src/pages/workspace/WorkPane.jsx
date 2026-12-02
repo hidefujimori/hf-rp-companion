@@ -412,6 +412,36 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
     );
 }
 
+// Shown when the work pane is not on the next action: says where the user is and offers a way back.
+function ContextBanner({ task, isNext, nextTask, currentPhase, onBackToNext }) {
+    if (!task || isNext || !nextTask) return null;
+    const otherPhase = currentPhase && task.phaseId !== currentPhase.id;
+    return (
+        <div
+            style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                padding: '8px 10px',
+                marginBottom: 10,
+                borderRadius: 6,
+                border: '1px solid #b26b00',
+                background: 'rgba(178, 107, 0, 0.08)',
+            }}
+        >
+            <span style={{ fontWeight: 600 }}>
+                {otherPhase ? `「${task.phaseName}」を表示中（現在のフェーズは「${currentPhase.name}」）` : '次にやるタスク以外を表示中'}
+            </span>
+            <Muted>
+                進行中：{nextTask.name}（{STATUS_LABEL[nextTask.status] || nextTask.status}）
+            </Muted>
+            <span style={{ flex: 1 }} />
+            <Button appearance="primary" label="進行中のタスクに戻る" onClick={onBackToNext} />
+        </div>
+    );
+}
+
 export default function WorkPane(props) {
     const { prefs, onPrefs } = props;
     const wrapRef = useRef(null);
@@ -458,6 +488,7 @@ export default function WorkPane(props) {
 
     return (
         <Card style={{ marginTop: 12, padding: 12 }}>
+            <ContextBanner {...props} />
             <Split ref={wrapRef} style={stacked ? { flexDirection: 'column' } : undefined}>
                 <div style={{ flex: 1, minWidth: stacked ? 0 : MIN_ACTION, paddingRight: stacked ? 0 : 8 }}>
                     <NextAction {...props} />

@@ -272,6 +272,24 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         else cur.add(cid);
         await onSaveRecord({ criteria_checked: [...cur] });
     };
+    // Selecting a phase card also switches the work pane to that phase's first open task.
+    const selectPhase = (phaseId) => {
+        setSelectedPhaseId(phaseId);
+        if (!phaseId) return;
+        const ph = plan.phases.find((p) => p.id === phaseId);
+        if (!ph || !ph.tasks.length) return;
+        const pick = (next && next.phaseId === phaseId && next) || ph.tasks.find((t) => t.status === 'Started') || ph.tasks.find((t) => t.status !== 'Ended') || ph.tasks[0];
+        setSelectedTaskId(pick.id);
+    };
+    const backToNext = () => {
+        setSelectedTaskId(null);
+        setSelectedPhaseId(undefined);
+    };
+    const selectTask = (id) => {
+        setSelectedTaskId(id);
+        const t = plan.tasks.find((x) => x.id === id);
+        if (t) setSelectedPhaseId(t.phaseId);
+    };
     const move = (d) => {
         const i = plan.tasks.findIndex((t) => t.id === task.id);
         const t = plan.tasks[i + d];
@@ -339,9 +357,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             prefs={prefs}
                             onPrefs={onPrefs}
                             selectedPhaseId={phaseId}
-                            onSelectPhase={setSelectedPhaseId}
+                            onSelectPhase={selectPhase}
                             selectedTaskId={task && task.id}
-                            onSelectTask={setSelectedTaskId}
+                            onSelectTask={selectTask}
                         />
                     </div>
                     <WorkPane
@@ -349,6 +367,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         plan={plan}
                         task={task}
                         isNext={!!(next && task && next.id === task.id)}
+                        nextTask={next}
+                        currentPhase={plan.phases.find((p) => p.id === plan.currentPhaseId)}
+                        onBackToNext={backToNext}
                         onPrev={() => move(-1)}
                         onNext={() => move(1)}
                         record={record}
@@ -383,7 +404,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             openInNewContext
                         />
                     </div>
-                    <FlowPanel plan={plan} metaByTask={meta} statusMode initialTaskId={task && task.id} onSelectTask={setSelectedTaskId} />
+                    <FlowPanel plan={plan} metaByTask={meta} statusMode initialTaskId={task && task.id} onSelectTask={selectTask} />
                 </FlowView>
             )}
         </div>
