@@ -79,16 +79,56 @@ const Item = styled.button`
       box-shadow: inset 3px 0 0 #2f7fd1;
     `}
 `;
+// Plan grade: a circle, so it is not confused with the square severity badges.
 const Grade = styled.span`
-  display: inline-block;
-  min-width: 26px;
-  text-align: center;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: ${(p) => (p.small ? 18 : 26)}px;
+  height: ${(p) => (p.small ? 18 : 26)}px;
+  border-radius: 50%;
   color: #fff;
   font-weight: 700;
-  padding: 1px 4px;
+  font-size: ${(p) => (p.small ? 11 : 14)}px;
   background: ${(p) => GRADE_COLOR[p.grade] || "#6b7280"};
 `;
+const LegendRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: ${variables.contentColorMuted};
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+`;
+
+// What the two kinds of badge mean.
+function Legend() {
+  return (
+    <LegendRow>
+      <strong>{tx("評価（丸）")}</strong>
+      {[["A", "≥ 90"], ["B", "≥ 75"], ["C", "≥ 60"], ["D", "< 60"]].map(([g, r]) => (
+        <span key={g}>
+          <Grade grade={g} small>{g}</Grade>
+          {r}
+        </span>
+      ))}
+      <strong style={{ marginLeft: 10 }}>{tx("指摘の重大度（四角）")}</strong>
+      {["high", "medium", "low"].map((sv) => (
+        <span key={sv}>
+          <Sev sev={sv}>{sevShort(sv)}</Sev>
+          {SEVERITY_LABEL[sv]}
+        </span>
+      ))}
+    </LegendRow>
+  );
+}
 
 // Returns [ref callback, wide]. A callback ref so the observer attaches when the grid
 // actually mounts (it is not rendered while the page is still loading).
@@ -239,6 +279,7 @@ function LinterPage() {
         <span style={{ flex: 1 }} />
         <Button appearance="subtle" label={tx("再判定")} onClick={load} />
       </div>
+      <Legend />
       {notice && (
         <Message type="success" onRequestRemove={() => setNotice(null)}>
           {notice}
@@ -258,7 +299,9 @@ function LinterPage() {
                 }}
               >
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <Grade grade={r.score.grade}>{r.score.grade}</Grade>
+                  <Grade grade={r.score.grade} title={tx("評価 {0}（{1} 点）", [r.score.grade, r.score.score])}>
+                    {r.score.grade}
+                  </Grade>
                   <strong
                     style={{
                       flex: 1,
