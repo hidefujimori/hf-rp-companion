@@ -10,6 +10,8 @@ import { createURL } from '@splunk/splunk-utils/url';
 import { Card, Muted, Chip, RichText, STATUS_LABEL, statusTone } from './ui';
 import { fmtTime, fmtDuration, stepsFromDescription, DONE } from '../../lib/model';
 import MetaEditor from './MetaEditor';
+import { nextActions, recordToNote } from '../../lib/esWrite';
+import { currentUser } from '../../lib/api';
 
 const MIN_RECORD = 300;
 const MIN_ACTION = 380;
@@ -53,7 +55,103 @@ function searchURL(spl) {
     return createURL('/app/rp_companion/search', { q: spl.trim().startsWith('|') ? spl : `search ${spl}` });
 }
 
-function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria }) {
+const ACTION_LABEL = { start: '開始', end: '完了', reopen: '再開' };
+
+// Start / end / reopen and owner, written to ES with the same API as the ES Response tab.
+function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction }) {
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState(null);
+    const [confirmEnd, setConfirmEnd] = useState(false);
+    const [owner, setOwnerText] = useState('');
+    useEffect(() => {
+        setMsg(null);
+        setConfirmEnd(false);
+        setOwnerText('');
+    }, [task.id, task.status]);
+
+    const run = async (action, extra) => {
+        setBusy(true);
+        setMsg(null);
+        try {
+            await onTaskAction(action, extra);
+            setMsg({ type: 'success', text: action === 'owner' ? `担当を ${extra} にしました。` : `${ACTION_LABEL[action]}しました（ES に記録済み）。` });
+            setConfirmEnd(false);
+        } catch (e) {
+            setMsg({ type: 'error', text: e.message });
+        }
+        setBusy(false);
+    };
+
+    const notesCount = (task.notes || []).length;
+    const unchecked = criteria.filter((c) => !checked.has(c.id));
+    const needsNote = task.is_note_required && notesCount === 0;
+    const actions = nextActions(task.status);
+
+    const onEnd = () => {
+        if (unchecked.length && !confirmEnd) {
+            setConfirmEnd(true);
+            return;
+        }
+        run('end');
+    };
+
+    if (canWrite === false) {
+        return (
+            <div style={{ marginTop: 16 }}>
+                <Button appearance="primary" label="ES で開いて開始・完了する" to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
+                <div style={{ marginTop: 4 }}>
+                    <Muted>この環境では App からタスクを操作できません（ES のバージョンまたは権限）。ES の画面で操作してください。</Muted>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div style={{ marginTop: 16 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {actions.includes('start') && (
+                    <Button appearance="primary" label={task.status === 'Reopened' ? '開始（再開後）' : '開始'} onClick={() => run('start')} disabled={busy || canWrite == null} />
+                )}
+                {actions.includes('end') && (
+                    <Button appearance="primary" label="完了" onClick={onEnd} disabled={busy || needsNote || canWrite == null} />
+                )}
+                {actions.includes('reopen') && <Button appearance="secondary" label="再開" onClick={() => run('reopen')} disabled={busy || canWrite == null} />}
+                {task.status !== 'Ended' && task.owner !== currentUser && (
+                    <Button appearance="secondary" label="自分が担当する" onClick={() => run('owner', currentUser)} disabled={busy || canWrite == null} />
+                )}
+                <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                    <span style={{ width: 150 }}>
+                        <Text value={owner} placeholder="担当を変更（ユーザー名）" onChange={(e, { value }) => setOwnerText(value)} />
+                    </span>
+                    <Button appearance="subtle" label="変更" onClick={() => owner.trim() && run('owner', owner.trim())} disabled={busy || !owner.trim() || canWrite == null} />
+                </span>
+                <Button appearance="subtle" label="ES で開く" to={esInvestigationURL(inv.investigation_guid)} openInNewContext />
+            </div>
+            {needsNote && task.status === 'Started' && (
+                <Message type="warning">記録必須のタスクです。右の記録欄で「ES のタスクノートに保存」をしてから完了してください。</Message>
+            )}
+            {confirmEnd && (
+                <Message type="warning">
+                    未チェックの完了条件が {unchecked.length} 件あります（{unchecked.map((c) => c.label).join('、')}）。
+                    <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}>
+                        <Button appearance="destructive" label="このまま完了" onClick={() => run('end')} disabled={busy} />
+                        <Button appearance="subtle" label="やめる" onClick={() => setConfirmEnd(false)} />
+                    </span>
+                </Message>
+            )}
+            {msg && <Message type={msg.type}>{msg.text}</Message>}
+            <div style={{ marginTop: 4 }}>
+                <Muted>
+                    {canWrite == null
+                        ? 'ES への書き込み可否を確認しています…'
+                        : '操作は ES の Response タブと同じ API で ES に記録されます（どちらの画面からでも操作できます）。'}
+                </Muted>
+            </div>
+        </div>
+    );
+}
+
+function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => setEditing(false), [task && task.id]);
     if (!task) return <Message type="success">すべてのタスクが完了しています。</Message>;
@@ -165,20 +263,19 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
-                <Button
-                    appearance="primary"
-                    label="ES で開いて開始・完了する"
-                    to={esInvestigationURL(inv.investigation_guid)}
-                    openInNewContext
-                />
-                {canEditMeta && (
+            <TaskControls
+                inv={inv}
+                task={task}
+                criteria={criteria}
+                checked={checked}
+                canWrite={canWrite}
+                onTaskAction={onTaskAction}
+            />
+            {canEditMeta && (
+                <div style={{ marginTop: 8 }}>
                     <Button appearance="secondary" label={editing ? 'メタデータ編集を閉じる' : 'メタデータを編集'} onClick={() => setEditing(!editing)} />
-                )}
-            </div>
-            <div style={{ marginTop: 4 }}>
-                <Muted>開始・完了の操作は ES の画面で行います（MVP は読み取りのみ）。ES での更新は 30 秒以内にこの画面へ反映されます。</Muted>
-            </div>
+                </div>
+            )}
             {editing && <MetaEditor plan={plan} task={task} onSaved={onMetaSaved} />}
         </div>
     );
@@ -188,7 +285,7 @@ function fieldWidth(type) {
     return type === 'text' ? '100%' : 'calc(50% - 6px)';
 }
 
-function RecordPanel({ task, record, onSave, notesCount }) {
+function RecordPanel({ task, record, onSave, onSaveToES, canWrite }) {
     const m = (task && task.meta) || {};
     const fields = Array.isArray(m.record_fields) ? m.record_fields : [];
     const [values, setValues] = useState({});
@@ -215,6 +312,20 @@ function RecordPanel({ task, record, onSave, notesCount }) {
         }
         setBusy(false);
     };
+
+    const saveToES = async () => {
+        setBusy(true);
+        try {
+            const crit = Array.isArray(m.completion_criteria) ? m.completion_criteria : [];
+            const note = recordToNote(task, fields, values, memo, crit, new Set((record && record.criteria_checked) || []));
+            await onSaveToES({ values, memo }, note);
+            setMsg({ type: 'success', text: `ES のタスクノートに保存しました（${new Date().toLocaleTimeString('ja-JP')}）` });
+        } catch (e) {
+            setMsg({ type: 'error', text: `ES に保存できませんでした：${e.message}` });
+        }
+        setBusy(false);
+    };
+    const esNotes = task.notes || [];
 
     return (
         <div>
@@ -253,15 +364,41 @@ function RecordPanel({ task, record, onSave, notesCount }) {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
                 <Button appearance="primary" label="保存" onClick={save} disabled={busy} />
                 <Button appearance="secondary" label="AIで項目に整理（P4）" disabled />
-                <Button appearance="secondary" label="タスクノートに保存（次期）" disabled />
+                <Button
+                    appearance="secondary"
+                    label="ES のタスクノートに保存"
+                    onClick={saveToES}
+                    disabled={busy || !canWrite || (!memo.trim() && !Object.values(values).some((v) => String(v || '').trim()))}
+                />
             </div>
             {msg && <Message type={msg.type}>{msg.text}</Message>}
             <div style={{ marginTop: 6 }}>
                 <Muted>
-                    App 内に保存され、ES には書き込まれません。
+                    「保存」は App 内の下書き、「ES のタスクノートに保存」は ES の記録になります（ES の Response タブにも表示）。
                     {record && record.updated_by ? ` 最終更新：${record.updated_by} ${fmtTime(record.updated_at)}` : ''}
-                    {notesCount ? ` · ES のタスクノート ${notesCount} 件` : ''}
+                    {record && record.es_sync && record.es_sync.status === 'synced' ? ` · ES 保存済み ${fmtTime(record.es_sync.synced_at)}` : ''}
                 </Muted>
+            </div>
+            <div style={{ marginTop: 10 }}>
+                <strong style={{ fontSize: 13 }}>ES のタスクノート（{esNotes.length} 件）</strong>
+                {esNotes.length === 0 && (
+                    <div>
+                        <Muted>まだありません。</Muted>
+                    </div>
+                )}
+                {[...esNotes]
+                    .sort((a, b) => (b.create_time || 0) - (a.create_time || 0))
+                    .map((n) => (
+                        <div key={n.id} style={{ borderTop: '1px solid rgba(127,127,127,.25)', padding: '6px 0', fontSize: 12 }}>
+                            <div>
+                                <strong>{n.title || '（無題）'}</strong>{' '}
+                                <Muted>
+                                    {n.author || n.created_by || n.user || ''} {fmtTime(n.create_time)}
+                                </Muted>
+                            </div>
+                            <div style={{ whiteSpace: 'pre-wrap' }}>{String(n.content || '').slice(0, 1200)}</div>
+                        </div>
+                    ))}
             </div>
         </div>
     );
@@ -326,7 +463,7 @@ export default function WorkPane(props) {
                     onKeyDown={onKey}
                 />}
                 <div style={stacked ? { marginTop: 16, borderTop: '1px solid rgba(127,127,127,.3)', paddingTop: 12 } : { flex: `0 0 ${width}px`, minWidth: MIN_RECORD, paddingLeft: 8 }}>
-                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} notesCount={props.task && (props.task.notes || []).length} />
+                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} onSaveToES={props.onSaveRecordToES} canWrite={props.canWrite} />
                 </div>
             </Split>
         </Card>

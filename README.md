@@ -4,7 +4,9 @@ A companion app for Splunk Enterprise Security (ES 8.6 and later) that turns Res
 into something analysts can follow: the plan is shown as a flow, the next task is always on
 screen, and recording what was done is structured and quick.
 
-> Status: early development (P3 MVP, v0.2.x). Read-only toward ES.
+> Status: early development (v0.5.x). Task start / end / reopen / owner and task notes can be
+> written to ES from the app; ES remains the system of record (the same history is recorded
+> whichever screen is used).
 
 ## What it does
 

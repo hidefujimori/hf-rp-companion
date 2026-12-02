@@ -131,8 +131,8 @@ export async function saveRecord(guid, rpId, taskId, data) {
         investigation_guid: guid,
         response_plan_id: rpId,
         task_id: taskId,
-        ...data,
         es_sync: { status: 'none' },
+        ...data,
         updated_by: currentUser,
         updated_at: Math.floor(Date.now() / 1000),
     };

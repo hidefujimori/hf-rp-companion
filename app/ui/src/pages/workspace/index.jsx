@@ -25,6 +25,7 @@ import StatusPane from './StatusPane';
 import WorkPane from './WorkPane';
 import { Chip, Muted, ProgressBar } from './ui';
 import FlowPanel from '../../components/FlowPanel';
+import { getTask, startTask, endTask, reopenTask, setOwner, addTaskNote, probeTaskApi, explainError } from '../../lib/esWrite';
 
 const POLL_MS = 30000;
 const RP_ADMIN_ROLES = ['admin', 'sc_admin', 'rpc_rp_admin', 'rpc_admin'];
@@ -156,6 +157,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [selectedTaskId, setSelectedTaskId] = useState(null);
     const [updatedAt, setUpdatedAt] = useState(null);
     const [flowOpen, setFlowOpen] = useState(false);
+    const [canWrite, setCanWrite] = useState(null);
     useEffect(() => {
         if (!flowOpen) return undefined;
         const onKey = (e) => e.key === 'Escape' && setFlowOpen(false);
@@ -196,6 +198,12 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     }, [templateId]);
 
     const plan = useMemo(() => (inv && rp ? buildPlan(inv, rp, meta) : null), [inv, rp, meta]);
+    const probeKey = plan && plan.tasks[0] ? `${inv.investigation_guid}:${plan.rp.id}` : null;
+    useEffect(() => {
+        if (!probeKey) return;
+        const t = plan.tasks[0];
+        probeTaskApi({ guid: inv.investigation_guid, rpId: plan.rp.id, phaseId: t.phaseId, taskId: t.id }).then(setCanWrite);
+    }, [probeKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const next = plan ? pickNextTask(plan) : null;
     const task = plan ? plan.tasks.find((t) => t.id === selectedTaskId) || next : null;
     const phaseId = selectedPhaseId === undefined ? plan && plan.currentPhaseId : selectedPhaseId;
@@ -204,6 +212,38 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     if (!inv) return <WaitSpinner size="medium" />;
 
     const record = task ? records[task.id] : null;
+    const taskRef = task && plan ? { guid: inv.investigation_guid, rpId: plan.rp.id, phaseId: task.phaseId, taskId: task.id } : null;
+
+    const onTaskAction = async (action, extra) => {
+        // Conflict check: someone may have changed the task since this screen was refreshed.
+        const latest = await getTask(taskRef).catch(() => null);
+        if (latest && (latest.status !== task.status || (latest.owner || '') !== (task.owner || ''))) {
+            await refresh();
+            throw new Error(`他のユーザーがこのタスクを更新しました（現在：${latest.status}${latest.owner ? ` / ${latest.owner}` : ''}）。最新の状態を確認してから、もう一度操作してください。`);
+        }
+        try {
+            if (action === 'start') await startTask(taskRef);
+            else if (action === 'end') await endTask(taskRef);
+            else if (action === 'reopen') await reopenTask(taskRef);
+            else if (action === 'owner') await setOwner(taskRef, extra);
+        } catch (e) {
+            throw new Error(explainError(e));
+        } finally {
+            await refresh();
+        }
+    };
+    const onSaveRecordToES = async (data, note) => {
+        const created = await addTaskNote(taskRef, note).catch((e) => {
+            throw new Error(explainError(e));
+        });
+        const saved = await saveRecord(inv.investigation_guid, rp.id, task.id, {
+            ...(record || {}),
+            ...data,
+            es_sync: { status: 'synced', note_id: created && created.id, synced_at: Math.floor(Date.now() / 1000) },
+        });
+        setRecords((m) => ({ ...m, [task.id]: saved }));
+        await refresh();
+    };
     const canEditMeta = roles.some((r) => RP_ADMIN_ROLES.includes(r));
 
     const onSaveRecord = async (data) => {
@@ -298,6 +338,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         record={record}
                         onSaveRecord={onSaveRecord}
                         onToggleCriteria={onToggleCriteria}
+                        canWrite={canWrite}
+                        onTaskAction={onTaskAction}
+                        onSaveRecordToES={onSaveRecordToES}
                         canEditMeta={canEditMeta}
                         onMetaSaved={(taskId, m) => setMeta((x) => ({ ...x, [taskId]: m }))}
                         prefs={prefs}

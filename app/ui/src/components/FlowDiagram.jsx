@@ -141,7 +141,7 @@ const Small = styled.div`
     font-size: 11px;
 `;
 
-const STATUS = { Ended: '完了', Started: '対応中', Pending: '未着手' };
+const STATUS = { Ended: '完了', Started: '対応中', Pending: '未着手', Reopened: '再開' };
 
 // plan: from buildPlan(); lint: { [taskId]: [{rule_id, severity, title}] } (optional)
 export default function FlowDiagram({ plan, lint, showLint = true, showStatus = true, selectedTaskId, onSelectTask }) {
@@ -166,7 +166,8 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
             if (nodeRefs.current[id]) B[id] = box(nodeRefs.current[id]);
         });
         const out = [];
-        const passed = (a, b) => showStatus && a && b && a.status !== 'Pending' && b.status !== 'Pending' && a.status && b.status;
+        const touched = (t) => t && (t.status === DONE || t.status === ACTIVE);
+        const passed = (a, b) => showStatus && touched(a) && touched(b);
         const taskById = Object.fromEntries(plan.tasks.map((t) => [t.id, t]));
         // sequential connectors: column to column inside a lane, and lane end to next lane start
         let prevCol = null;
@@ -181,7 +182,7 @@ export default function FlowDiagram({ plan, lint, showLint = true, showStatus = 
                     if (from.length && to.length) {
                         const a = { x: Math.max(...from.map((x) => x.r)), y: (Math.min(...from.map((x) => x.t)) + Math.max(...from.map((x) => x.b))) / 2 };
                         const b = { x: Math.min(...to.map((x) => x.l)), y: (Math.min(...to.map((x) => x.t)) + Math.max(...to.map((x) => x.b))) / 2 };
-                        const done = prevCol.tasks.every((t) => t.status === DONE) && col.tasks.some((t) => t.status !== 'Pending');
+                        const done = prevCol.tasks.every((t) => t.status === DONE) && col.tasks.some(touched);
                         const laneY = laneEl ? box(laneEl).b : null;
                         out.push({ kind: laneY != null ? 'wrap' : 'seq', a, b, laneY, color: done && showStatus ? BLUE : GREY, dashed: !!(prevCol.group || col.group) });
                     }

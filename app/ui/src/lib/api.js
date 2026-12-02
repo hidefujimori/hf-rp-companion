@@ -22,7 +22,7 @@ async function parse(res) {
         body = text;
     }
     if (!res.ok) {
-        const msg = (body && body.messages && body.messages[0] && body.messages[0].text) || `HTTP ${res.status}`;
+        const msg = (body && body.messages && body.messages[0] && body.messages[0].text) || (body && body.message) || `HTTP ${res.status}`;
         const err = new Error(msg);
         err.status = res.status;
         throw err;

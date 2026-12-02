@@ -49,7 +49,7 @@ export const Chip = styled.span`
         `}
 `;
 
-export const STATUS_LABEL = { Ended: '完了', Started: '対応中', Pending: '未着手' };
+export const STATUS_LABEL = { Ended: '完了', Started: '対応中', Pending: '未着手', Reopened: '再開' };
 export const statusTone = (s) => (s === 'Ended' ? 'done' : s === 'Started' ? 'active' : undefined);
 
 const SectionHead = styled.button`
