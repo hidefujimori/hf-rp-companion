@@ -1,0 +1,134 @@
+// A box that runs one AI skill on demand and shows the answer with its basis.
+// - Nothing is sent until the user presses the button (a cached answer is shown if present).
+// - The footer says it is AI-generated and lets the user see exactly what was sent.
+import React, { useEffect, useState } from 'react';
+import styled from 'styled-components';
+import { variables } from '@splunk/themes';
+import Button from '@splunk/react-ui/Button';
+import WaitSpinner from '@splunk/react-ui/WaitSpinner';
+import { tx, DATE_LOCALE } from '../lib/i18n';
+import { runSkill, cachedSkill } from '../lib/ai';
+
+const Box = styled.div`
+    border: 1px solid ${variables.borderColor};
+    border-left: 3px solid #7c5cd6;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    background: ${variables.backgroundColorSection};
+`;
+const Foot = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: ${variables.contentColorMuted};
+`;
+const Pre = styled.pre`
+    max-height: 220px;
+    overflow: auto;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 6px 0 0;
+`;
+
+/**
+ * props:
+ *   skill      skill id (lib/skills.js)
+ *   data       object sent to the LLM (memoize it; a change resets the box)
+ *   label      button label
+ *   enabled    AI tier available (false: disabled with a hint, null: unknown)
+ *   scope      { investigation_guid, task_id } for the cache record
+ *   render     (result) => node
+ */
+export default function AiPanel({ skill, data, label, enabled, scope, render, intro }) {
+    const [state, setState] = useState({ phase: 'idle' });
+    const [showSent, setShowSent] = useState(false);
+    const dataKey = JSON.stringify(data);
+
+    useEffect(() => {
+        let alive = true;
+        setState({ phase: 'idle' });
+        setShowSent(false);
+        if (enabled === false || !data) return undefined;
+        cachedSkill(skill, data).then((r) => alive && r && setState({ phase: 'done', ...r }));
+        return () => {
+            alive = false;
+        };
+    }, [skill, dataKey, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const run = (force) => {
+        setState({ phase: 'loading' });
+        runSkill(skill, data, { force, scope })
+            .then((r) => setState({ phase: 'done', ...r }))
+            .catch((e) => setState({ phase: 'error', error: e.message || String(e) }));
+    };
+
+    if (enabled === false) {
+        return (
+            <Box>
+                <Button appearance="secondary" label={label} disabled />
+                <Foot>{tx('AI 機能を使うには AI Toolkit の LLM 接続が必要です（設定／診断で確認できます）。')}</Foot>
+            </Box>
+        );
+    }
+    if (state.phase === 'idle') {
+        return (
+            <Box>
+                <Button appearance="secondary" label={label} onClick={() => run(false)} disabled={!data} />
+                {intro && <Foot>{intro}</Foot>}
+            </Box>
+        );
+    }
+    if (state.phase === 'loading') {
+        return (
+            <Box>
+                <WaitSpinner /> {tx('AI に問い合わせています…（10〜30 秒ほどかかります）')}
+            </Box>
+        );
+    }
+    if (state.phase === 'error') {
+        return (
+            <Box>
+                <div style={{ color: '#c62828' }}>{tx('AI の応答を取得できませんでした：{0}', [state.error])}</div>
+                <Foot>
+                    <Button appearance="subtle" label={tx('もう一度')} onClick={() => run(true)} />
+                </Foot>
+            </Box>
+        );
+    }
+    return (
+        <Box>
+            {render(state.result)}
+            <Foot>
+                <span>
+                    {tx('AI 生成（参考情報）')} · {new Date(Number(state.created_at) * 1000).toLocaleString(DATE_LOCALE)}
+                    {state.cached ? tx(' · 保存済みの回答') : ''}
+                </span>
+                <Button appearance="subtle" label={showSent ? tx('送信内容を隠す') : tx('AI に送った内容')} onClick={() => setShowSent(!showSent)} />
+                <Button appearance="subtle" label={tx('再生成')} onClick={() => run(true)} />
+            </Foot>
+            {showSent && <Pre>{JSON.stringify(state.sent, null, 2)}</Pre>}
+        </Box>
+    );
+}
+
+/** Small helper to render a titled bullet list (skips empty lists). */
+export function AiList({ title, items, ordered }) {
+    if (!items || !items.length) return null;
+    const L = ordered ? 'ol' : 'ul';
+    return (
+        <div style={{ marginTop: 6 }}>
+            <strong style={{ fontSize: 12 }}>{title}</strong>
+            <L style={{ margin: '2px 0 0', paddingLeft: 20, lineHeight: 1.6 }}>
+                {items.map((s, i) => (
+                    // eslint-disable-next-line react/no-array-index-key
+                    <li key={i}>{s}</li>
+                ))}
+            </L>
+        </div>
+    );
+}

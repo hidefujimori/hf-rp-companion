@@ -1,6 +1,7 @@
 import { tx, txc, DATE_LOCALE } from "../../lib/i18n";
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
+import SplitPanes from "../../components/SplitPanes";
 import Message from "@splunk/react-ui/Message";
 import Button from "@splunk/react-ui/Button";
 import TextArea from "@splunk/react-ui/TextArea";
@@ -16,14 +17,6 @@ import {
   STATUS_LABEL,
   APPLY_NOTE,
 } from "./parts";
-
-// Bottom row: the finding (left) and the decision (right).
-const Row = styled.div`
-  display: grid;
-  gap: 12px;
-  grid-template-columns: ${(p) => (p.$wide ? "minmax(0, 1.7fr) minmax(300px, 1fr)" : "1fr")};
-  align-items: start;
-`;
 
 export default function Detail({
   plan,
@@ -102,7 +95,12 @@ export default function Detail({
   };
 
   return (
-    <Row $wide={wide}>
+    <SplitPanes
+      id="linter_detail"
+      wide={wide}
+      defaultLeft={63}
+      align="flex-start"
+      left={
       <Card>
         <Head>
           <Sev sev={finding.severity} title={SEVERITY_LABEL[finding.severity]}>
@@ -157,6 +155,8 @@ export default function Detail({
           </DiffTable>
         </div>
       </Card>
+      }
+      right={
       <Card>
         <Head>{tx("対応の判断")}</Head>
         <div style={{ padding: 10 }}>
@@ -258,6 +258,8 @@ export default function Detail({
           {msg && <Message type={msg.type}>{msg.text}</Message>}
         </div>
       </Card>
-    </Row>
+      }
+    />
+
   );
 }

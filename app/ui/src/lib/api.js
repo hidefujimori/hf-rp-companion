@@ -67,6 +67,49 @@ export async function oneshot(spl, { earliest = '-90d', latest = 'now', count = 
     return { rows: (json && json.results) || [], messages: (json && json.messages) || [] };
 }
 
+/**
+ * Runs a search as a normal job and polls until it finishes. Use for slow searches
+ * (e.g. `| ai`), where a oneshot request can hit Splunk Web's proxy timeout.
+ */
+export async function runJob(spl, { earliest = '-1m', latest = 'now', count = 100, timeoutMs = 180000 } = {}) {
+    const init = getDefaultFetchInit();
+    const post = (url, params) =>
+        fetch(url, {
+            ...init,
+            method: 'POST',
+            headers: { ...init.headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(params),
+        }).then(parse);
+    const created = await post(createRESTURL('search/jobs', { app: APP }), {
+        search: spl.trim().startsWith('|') ? spl : `search ${spl}`,
+        earliest_time: earliest,
+        latest_time: latest,
+        output_mode: 'json',
+    });
+    const sid = created && created.sid;
+    if (!sid) throw new Error('search job was not created');
+    const base = `search/jobs/${encodeURIComponent(sid)}`;
+    const started = Date.now();
+    for (;;) {
+        // eslint-disable-next-line no-await-in-loop
+        const st = await restGet(base, { ns: { app: APP } });
+        const c = (st && st.entry && st.entry[0] && st.entry[0].content) || {};
+        if (c.isFailed) {
+            const msg = (c.messages || []).map((m) => m.text).join(' / ');
+            throw new Error(msg || 'search failed');
+        }
+        if (c.isDone) break;
+        if (Date.now() - started > timeoutMs) {
+            post(createRESTURL(`${base}/control`, { app: APP }), { action: 'cancel', output_mode: 'json' }).catch(() => {});
+            throw new Error('search timed out');
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((r) => setTimeout(r, 1500));
+    }
+    const res = await restGet(`${base}/results`, { ns: { app: APP }, params: { count, output_mode: 'json' } });
+    return { rows: (res && res.results) || [], messages: (res && res.messages) || [] };
+}
+
 // --- App KV store -------------------------------------------------------
 const kvPath = (collection, key) =>
     `storage/collections/data/${collection}${key ? `/${encodeURIComponent(key)}` : ''}`;

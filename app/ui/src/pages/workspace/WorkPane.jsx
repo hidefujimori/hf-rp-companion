@@ -1,5 +1,7 @@
 import { tx, DATE_LOCALE } from '../../lib/i18n';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AiPanel, { AiList } from '../../components/AiPanel';
+import { taskGuideData, nextActionData } from '../../lib/context';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
 import Button from '@splunk/react-ui/Button';
@@ -153,7 +155,62 @@ function TaskControls({ inv, task, criteria, checked, canWrite, onTaskAction, no
     );
 }
 
-function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes, soarAvailable, onSaveNote }) {
+// G1: AI explanation of the selected task (in this investigation's context).
+function TaskGuide({ inv, plan, task, triage, aiEnabled }) {
+    const data = useMemo(() => taskGuideData(inv, plan, task, triage), [inv, plan, task, triage]);
+    return (
+        <AiPanel
+            skill="task_guide"
+            data={data}
+            enabled={aiEnabled}
+            scope={{ investigation_guid: inv.investigation_guid, task_id: task.id }}
+            label={tx('AI でこのタスクを解説')}
+            render={(r) => (
+                <div>
+                    {r.purpose && <div>{r.purpose}</div>}
+                    <AiList title={tx('始める前に確認すること')} items={r.before_you_start} />
+                    <AiList title={tx('進め方')} items={r.how_to} ordered />
+                    <AiList title={tx('完了の目安')} items={r.done_when} />
+                    <AiList title={tx('注意点')} items={r.cautions} />
+                </div>
+            )}
+        />
+    );
+}
+
+// G2: AI recommendation of what to work on next (only open tasks; the user decides).
+function NextAdvice({ inv, plan, triage, aiEnabled, onSelectTask }) {
+    const data = useMemo(() => nextActionData(inv, plan, triage), [inv, plan, triage]);
+    const byId = useMemo(() => new Map(plan.tasks.map((t) => [t.id, t])), [plan]);
+    return (
+        <AiPanel
+            skill="next_action"
+            data={data}
+            enabled={aiEnabled}
+            scope={{ investigation_guid: inv.investigation_guid }}
+            label={tx('AI に次の作業を相談')}
+            render={(r) => (
+                <div>
+                    <strong style={{ fontSize: 12 }}>{tx('AI のおすすめ（決めるのは担当者です）')}</strong>
+                    <ol style={{ margin: '4px 0 0', paddingLeft: 20, lineHeight: 1.7 }}>
+                        {r.recommendations.map((x) => {
+                            const t = byId.get(x.task_id);
+                            return (
+                                <li key={x.task_id}>
+                                    <Button appearance="pill" label={`${t.phaseName} / ${t.name}`} onClick={() => onSelectTask(t.id)} />{' '}
+                                    <Muted>{STATUS_LABEL[t.status] || t.status}</Muted> — {x.reason}
+                                </li>
+                            );
+                        })}
+                    </ol>
+                    {r.note && <div style={{ marginTop: 4 }}>{r.note}</div>}
+                </div>
+            )}
+        />
+    );
+}
+
+function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMetaSaved, record, onToggleCriteria, canWrite, onTaskAction, notes, soarAvailable, onSaveNote, triage, aiEnabled }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => setEditing(false), [task && task.id]);
     if (!task) return <Message type="success">{tx('すべてのタスクが完了しています。')}</Message>;
@@ -199,6 +256,8 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                     {tx('{0} の対応待ち', [m.wait.team])}{m.wait.release_condition ? tx('（解除条件：{0}）', [m.wait.release_condition]) : ''}
                 </Message>
             )}
+
+            <TaskGuide inv={inv} plan={plan} task={task} triage={triage} aiEnabled={aiEnabled} />
 
             <H>{tx('手順')}</H>
             {steps.length ? (
@@ -480,6 +539,7 @@ export default function WorkPane(props) {
     return (
         <Card style={{ marginTop: 12, padding: 12 }}>
             <ContextBanner {...props} />
+            <NextAdvice inv={props.inv} plan={props.plan} triage={props.triage} aiEnabled={props.aiEnabled} onSelectTask={props.onSelectTask} />
             <Split ref={wrapRef} style={stacked ? { flexDirection: 'column' } : undefined}>
                 <div style={{ flex: 1, minWidth: stacked ? 0 : MIN_ACTION, paddingRight: stacked ? 0 : 8 }}>
                     <NextAction {...props} />

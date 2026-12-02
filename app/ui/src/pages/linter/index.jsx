@@ -30,6 +30,7 @@ import {
 import { Card, Chip, Muted } from "../workspace/ui";
 import Detail from "./Detail";
 import { Head, Sev, sevShort, STATUS_LABEL } from "./parts";
+import SplitPanes from "../../components/SplitPanes";
 
 const ADMIN_ROLES = ["admin", "sc_admin", "rpc_rp_admin", "rpc_admin"];
 const GRADE_COLOR = { A: "#1a7f37", B: "#2f7fd1", C: "#b26b00", D: "#c62828" };
@@ -40,14 +41,9 @@ const Page = styled.div`
   box-sizing: border-box;
   contain: inline-size;
 `;
-const Grid = styled.div`
-  display: grid;
-  gap: 12px;
-  grid-template-columns: ${(p) => (p.wide ? "minmax(280px, 1fr) minmax(320px, 1.3fr)" : "1fr")};
-  align-items: stretch;
-`;
 // Top panes keep a fixed height and scroll, so the detail below stays in view.
 const Pane = styled(Card)`
+  flex: 1;
   display: flex;
   flex-direction: column;
   max-height: ${(p) => (p.$wide ? "440px" : "none")};
@@ -285,7 +281,12 @@ function LinterPage() {
           {notice}
         </Message>
       )}
-      <Grid ref={gridRef} wide={wide} style={{ marginTop: 12 }}>
+      <div ref={gridRef} style={{ marginTop: 12 }}>
+      <SplitPanes
+        id="linter_top"
+        wide={wide}
+        defaultLeft={44}
+        left={
         <Pane $wide={wide}>
           <Head>Response Plan</Head>
           <div className="body">
@@ -327,6 +328,8 @@ function LinterPage() {
             ))}
           </div>
         </Pane>
+        }
+        right={
 
         <Pane $wide={wide}>
           <Head>
@@ -403,7 +406,9 @@ function LinterPage() {
             </div>
           </div>
         </Pane>
-      </Grid>
+        }
+      />
+      </div>
 
       {finding && (
         <div style={{ marginTop: 12 }}>

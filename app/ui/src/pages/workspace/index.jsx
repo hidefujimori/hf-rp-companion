@@ -1,3 +1,4 @@
+import { loadTriage } from '../../lib/context';
 import { tx, DATE_LOCALE, ensureLocale } from '../../lib/i18n';
 import { LangBar } from '../../components/LangSwitch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -174,6 +175,14 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         return () => window.removeEventListener('keydown', onKey);
     }, [flowOpen]);
     const tiers = useTierChips();
+    const aiEnabled = tiers ? !!tiers.ai : null;
+    // second_opinion_triage results for this investigation's findings ([] when absent).
+    const [triage, setTriage] = useState([]);
+    const invGuid = inv && inv.investigation_guid;
+    useEffect(() => {
+        if (!invGuid) return;
+        loadTriage(invGuid).then(setTriage).catch(() => setTriage([]));
+    }, [invGuid]);
     const templateRef = useRef(null);
 
     const refresh = useCallback(async () => {
@@ -376,6 +385,8 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             onSelectPhase={selectPhase}
                             selectedTaskId={task && task.id}
                             onSelectTask={selectTask}
+                            triage={triage}
+                            aiEnabled={aiEnabled}
                         />
                     </div>
                     <WorkPane
@@ -406,6 +417,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         onMetaSaved={(taskId, m) => setMeta((x) => ({ ...x, [taskId]: m }))}
                         prefs={prefs}
                         onPrefs={onPrefs}
+                        triage={triage}
+                        aiEnabled={aiEnabled}
+                        onSelectTask={selectTask}
                     />
                 </>
             )}

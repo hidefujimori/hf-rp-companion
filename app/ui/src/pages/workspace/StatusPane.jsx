@@ -1,5 +1,7 @@
-import { tx } from '../../lib/i18n';
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { tx, LANG } from '../../lib/i18n';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import AiPanel, { AiList } from '../../components/AiPanel';
+import { rpSummaryData } from '../../lib/context';
 import styled, { css } from 'styled-components';
 import { variables } from '@splunk/themes';
 import Button from '@splunk/react-ui/Button';
@@ -246,7 +248,57 @@ function originLabel(o) {
     return [o.name, o.version && `v${o.version}`].filter(Boolean).join(' ') || '—';
 }
 
-export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask }) {
+/* ---------------- second_opinion_triage results (read only) ---------------- */
+const DISPO_TONE = { TP: 'bad', FP: 'done', Benign: 'done' };
+const pct = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? '' : `${Math.round(Number(v) * 100)}%`);
+
+function TriageList({ rows }) {
+    const [openId, setOpenId] = useState(null);
+    return (
+        <div>
+            {rows.map((r) => (
+                <div key={r.event_id} style={{ padding: '6px 0', borderBottom: '1px solid rgba(127,127,127,.2)' }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <Chip tone={DISPO_TONE[r.jev_disposition]}>{r.jev_disposition}</Chip>
+                        <span>{r.rule_title}</span>
+                        <Muted>
+                            {tx('確信度 {0}', [pct(r.jev_disposition_confidence)])} · Urgency {r.jev_urgency}
+                            {r.jev_escalate !== '' && r.jev_escalate != null ? tx(' · エスカレーション {0}', [pct(r.jev_escalate)]) : ''}
+                            {r.jev_tactic ? ` · ${r.jev_tactic}` : ''}
+                            {r.jev_time ? ` · ${fmtTime(r.jev_time)}` : ''}
+                        </Muted>
+                        {(r.jev_explanation || r.jev_guide) && (
+                            <Button
+                                appearance="subtle"
+                                label={openId === r.event_id ? tx('閉じる') : tx('説明と対応ガイド')}
+                                onClick={() => setOpenId(openId === r.event_id ? null : r.event_id)}
+                            />
+                        )}
+                    </div>
+                    {openId === r.event_id && (
+                        <div style={{ marginTop: 4 }}>
+                            {r.jev_explanation && <RichText text={r.jev_explanation} />}
+                            {r.jev_guide && (
+                                <>
+                                    <Muted>{tx('対応ガイド')}</Muted>
+                                    <RichText text={r.jev_guide} />
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+            ))}
+            <div style={{ marginTop: 6 }}>
+                <Muted>{tx('Second Opinion Triage の提案（参考情報）。')}</Muted>{' '}
+                <a href={`../second_opinion_triage/${LANG === 'ja' ? 'jev_triage_ja' : 'jev_triage'}`} target="_blank" rel="noopener noreferrer">
+                    {tx('Second Opinion Triage で開く')}
+                </a>
+            </div>
+        </div>
+    );
+}
+
+export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled }) {
     const sec = prefs.sections;
     const toggle = (k) => onPrefs({ ...prefs, sections: { ...sec, [k]: !sec[k] } });
     const rp = plan.rp;
@@ -255,6 +307,8 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
     const selPhase = plan.phases.find((p) => p.id === selectedPhaseId);
     const curPhase = plan.phases.find((p) => p.id === plan.currentPhaseId);
     const elapsed = Date.now() / 1000 - Number(inv.create_time || 0);
+    const summaryData = useMemo(() => rpSummaryData(plan), [plan]);
+    const triageOpen = sec.triage !== false;
 
     const rowRef = useRef(null);
     const wrapRef = useRef(null);
@@ -314,7 +368,37 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                 ) : (
                     <Muted>{tx('この RP には説明がありません。RP リンターで目的を設定できます（ステップ 4）。')}</Muted>
                 )}
+                <AiPanel
+                    skill="rp_summary"
+                    data={summaryData}
+                    enabled={aiEnabled}
+                    label={tx('AI で要約')}
+                    intro={tx('RP の名前・説明・フェーズとタスク名を AI に送り、目的と流れを要約します。')}
+                    render={(r) => (
+                        <div>
+                            <div>{r.purpose}</div>
+                            {r.when_to_use && (
+                                <div style={{ marginTop: 4 }}>
+                                    <Muted>{tx('使う場面：')}</Muted>
+                                    {r.when_to_use}
+                                </div>
+                            )}
+                            <AiList title={tx('流れのポイント')} items={r.key_points} />
+                        </div>
+                    )}
+                />
             </Section>
+
+            {triage && triage.length > 0 && (
+                <Section
+                    title={tx('セカンドオピニオン（トリアージ）')}
+                    open={triageOpen}
+                    onToggle={() => onPrefs({ ...prefs, sections: { ...sec, triage: !triageOpen } })}
+                    summary={triage.map((r) => `${r.jev_disposition} ${pct(r.jev_disposition_confidence)}`).join(' / ')}
+                >
+                    <TriageList rows={triage} />
+                </Section>
+            )}
 
             <Section
                 title={tx('タイムライン')}
