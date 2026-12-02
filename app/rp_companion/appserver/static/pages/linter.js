@@ -412,6 +412,8 @@ ${S.description}`,m);!_||(S.meta.depends_on||[]).includes(C.id)||x.push({...pa(S
     min-width: 0;
 `,w3e=sS.default.div`
     flex: 0 0 12px;
+    align-self: stretch; /* full height even when the panes are top-aligned */
+    min-height: 40px;
     cursor: col-resize;
     position: relative;
     &::after {
