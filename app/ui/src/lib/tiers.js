@@ -203,6 +203,18 @@ export async function checkPermissions() {
 }
 
 // Runs a one-line prompt through AITK to confirm the LLM connection works.
+/** AITK LLM connections ({name, provider, model}); null when they cannot be read. */
+export async function listAiConnections() {
+    try {
+        const rows = await restGet('storage/collections/data/aitk_llm_connection', { ns: { owner: 'nobody', app: 'Splunk_ML_Toolkit' } });
+        return (Array.isArray(rows) ? rows : [])
+            .filter((r) => r && r.name)
+            .map((r) => ({ name: String(r.name), provider: r.provider || '', model: r.model || '' }));
+    } catch (e) {
+        return null;
+    }
+}
+
 export async function testAiConnection(connection) {
     const conn = String(connection || '').replace(/"/g, '');
     const spl = `| makeresults | ai prompt="Reply with the single word OK." ${conn ? `connection="${conn}"` : ''} | table ai_result_1`;

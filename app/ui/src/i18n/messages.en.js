@@ -433,4 +433,6 @@ export default {
   "AI のおすすめ（決めるのは担当者です）": "AI suggestions (you decide)",
   "左右の幅を調整（左右キー）": "Resize the panes (left/right keys)",
   "ドラッグで幅を調整（ダブルクリックで元に戻す）": "Drag to resize (double-click to reset)",
+  "（AITK の既定接続）": "(AITK default connection)",
+  "LLM 接続の設定に問題がある可能性があります。管理者に、設定／診断の「AITK の接続名」で動作する接続を選び「接続テスト」で確認するよう依頼してください。": "The LLM connection may be misconfigured. Ask an administrator to choose a working connection under \"AITK connection name\" in Settings / Diagnostics and check it with \"Test connection\".",
 };

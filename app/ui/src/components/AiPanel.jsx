@@ -94,6 +94,9 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
         return (
             <Box>
                 <div style={{ color: '#c62828' }}>{tx('AI の応答を取得できませんでした：{0}', [state.error])}</div>
+                {/'messages'|connection|LLM/i.test(state.error) && (
+                    <Foot>{tx('LLM 接続の設定に問題がある可能性があります。管理者に、設定／診断の「AITK の接続名」で動作する接続を選び「接続テスト」で確認するよう依頼してください。')}</Foot>
+                )}
                 <Foot>
                     <Button appearance="subtle" label={tx('もう一度')} onClick={() => run(true)} />
                 </Foot>

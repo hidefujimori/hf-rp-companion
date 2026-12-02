@@ -13,7 +13,7 @@ import Text from '@splunk/react-ui/Text';
 import Select from '@splunk/react-ui/Select';
 import WaitSpinner from '@splunk/react-ui/WaitSpinner';
 import P from '@splunk/react-ui/Paragraph';
-import { detectEnvironment, checkPermissions, testAiConnection } from '../../lib/tiers';
+import { detectEnvironment, checkPermissions, testAiConnection, listAiConnections } from '../../lib/tiers';
 import { kvGet, kvUpsert, currentUser } from '../../lib/api';
 
 const DEFAULTS = {
@@ -126,6 +126,12 @@ function SettingsPage() {
         setBusy(false);
     };
 
+    // AITK connections for the dropdown (null: could not be read -> free text field).
+    const [conns, setConns] = useState(undefined);
+    useEffect(() => {
+        listAiConnections().then(setConns);
+    }, []);
+
     const testAi = async () => {
         setAiMsg({ type: 'info', text: tx('テスト中…（LLM を 1 回呼び出します）') });
         try {
@@ -189,7 +195,19 @@ function SettingsPage() {
                     </Select>
                 </ControlGroup>
                 <ControlGroup label={tx('AITK の接続名')} help={tx('| ai の connection に渡す名前。空欄なら AITK の既定接続')} labelWidth={220}>
-                    <Text value={settings.ai_connection} onChange={set('ai_connection')} disabled={!canWrite} />
+                    {conns && conns.length ? (
+                        <Select value={settings.ai_connection || ''} onChange={set('ai_connection')} disabled={!canWrite} style={{ minWidth: 280 }}>
+                            <Select.Option label={tx('（AITK の既定接続）')} value="" />
+                            {conns.map((c) => (
+                                <Select.Option key={c.name} label={`${c.name}${c.provider ? ` (${c.provider}${c.model ? ` / ${c.model}` : ''})` : ''}`} value={c.name} />
+                            ))}
+                            {settings.ai_connection && !conns.some((c) => c.name === settings.ai_connection) && (
+                                <Select.Option label={settings.ai_connection} value={settings.ai_connection} />
+                            )}
+                        </Select>
+                    ) : (
+                        <Text value={settings.ai_connection} onChange={set('ai_connection')} disabled={!canWrite} />
+                    )}
                     <Button label={tx('接続テスト')} onClick={testAi} disabled={!aitkInstalled} />
                 </ControlGroup>
                 {aiMsg && <Message type={aiMsg.type}>{aiMsg.text}</Message>}
