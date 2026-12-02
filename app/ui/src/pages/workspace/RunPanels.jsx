@@ -279,7 +279,6 @@ export function AutomationPanel({ inv, soarState, onClose }) {
         listEsPlaybooks()
             .then((p) => {
                 setPlaybooks(p);
-                if (p.length) setSel(String(p[0].id));
             })
             .catch((e) => setError(e.message));
         loadHistory();
@@ -304,6 +303,7 @@ export function AutomationPanel({ inv, soarState, onClose }) {
                         {playbooks && playbooks.length === 0 && <Muted>ES 用（type: es）の Playbook がありません。</Muted>}
                         {playbooks && playbooks.length > 0 && (
                             <Select value={sel} onChange={(e, { value }) => { setSel(value); setRunKey((k) => k + 1); }}>
+                                <Select.Option label="（Playbook を選択）" value="" />
                                 {playbooks.map((p) => (
                                     <Select.Option key={p.id} label={`${p.repo}/${p.name}`} value={String(p.id)} />
                                 ))}
