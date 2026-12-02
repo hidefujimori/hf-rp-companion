@@ -394,6 +394,8 @@ export default {
   "このファインディングは複数の Investigation に含まれています。開く Investigation を選んでください。": "This finding is in several investigations. Choose one to open.",
   "RP Companion - ワークスペース": "RP Companion - Workspace",
   "対応の判断": "Decision",
+  "button|採用": "Accept",
+  "button|却下": "Reject",
   "：": ": ",
   "{0}（{1} → {2}）": "{0} ({1} → {2})",
   " ／ ": " / ",

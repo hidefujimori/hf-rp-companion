@@ -84,6 +84,14 @@ export function tx(ja, vars) {
     return fmt(s, vars);
 }
 
+// Same as tx(), but the English catalog can hold a different text for one context,
+// keyed "context|日本語" (e.g. a button "Accept" vs. the status "Accepted").
+export function txc(ctx, ja, vars) {
+    const k = `${ctx}|${ja}`;
+    if (LANG === 'en' && Object.prototype.hasOwnProperty.call(EN, k)) return fmt(EN[k], vars);
+    return tx(ja, vars);
+}
+
 // Locale for dates in the UI.
 export const DATE_LOCALE = LANG === 'en' ? 'en-US' : 'ja-JP';
 export const t = tx;
