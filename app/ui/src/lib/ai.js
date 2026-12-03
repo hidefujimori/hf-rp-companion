@@ -95,6 +95,9 @@ export async function runSkill(skillId, data, opts = {}) {
         const msg = (r.messages || []).map((m) => m.text).filter(Boolean).join(' / ');
         throw new Error(msg || 'AI did not respond');
     }
+    if (/^Empty response content/i.test(String(out).trim())) {
+        throw new Error('the LLM returned an empty reply (the answer may be too long)');
+    }
     const result = skill.validate(parseJsonReply(out), data);
     const created_at = Math.floor(Date.now() / 1000);
     kvUpsert('rpc_ai_results', key, {

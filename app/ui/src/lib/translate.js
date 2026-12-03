@@ -40,13 +40,14 @@ export async function translateTexts(texts, { onProgress, scope } = {}) {
         (rows || []).forEach((r) => byKey.has(r._key) && r.text && out.set(byKey.get(r._key), r.text));
     }
 
-    // The rest, in batches of about 6000 characters.
+    // The rest, in batches of about 2500 characters: larger batches can make the LLM return
+    // an empty reply (output limit), seen with ~6000 characters of Japanese output.
     const missing = uniq.filter((t) => !out.has(t));
     const batches = [];
     let cur = [];
     let size = 0;
     missing.forEach((t) => {
-        if (cur.length && (size + t.length > 6000 || cur.length >= 40)) {
+        if (cur.length && (size + t.length > 2500 || cur.length >= 15)) {
             batches.push(cur);
             cur = [];
             size = 0;
@@ -58,10 +59,20 @@ export async function translateTexts(texts, { onProgress, scope } = {}) {
 
     let done = uniq.length - missing.length;
     if (onProgress) onProgress(done, uniq.length);
-    for (const batch of batches) {
+
+    // One batch; when the reply is unusable, split it in half and try the halves.
+    const runBatch = async (batch) => {
         const items = batch.map((text, i) => ({ id: String(i + 1), text }));
-        // eslint-disable-next-line no-await-in-loop
-        const r = await runSkill('translate', { items }, { scope });
+        let r;
+        try {
+            r = await runSkill('translate', { items }, { scope });
+        } catch (e) {
+            if (batch.length < 2) throw e;
+            const mid = Math.ceil(batch.length / 2);
+            await runBatch(batch.slice(0, mid));
+            await runBatch(batch.slice(mid));
+            return;
+        }
         const save = [];
         r.result.items.forEach((x) => {
             const orig = batch[Number(x.id) - 1];
@@ -70,14 +81,26 @@ export async function translateTexts(texts, { onProgress, scope } = {}) {
                 save.push({ orig, text: x.text });
             }
         });
-        // eslint-disable-next-line no-await-in-loop
         const recs = await Promise.all(
             save.map(async (s) => ({ _key: await cacheKey(s.orig), lang: LANG, text: s.text, created_at: Math.floor(Date.now() / 1000) })),
         );
         kvBatchSave('rpc_text_cache', recs).catch(() => {});
         done += batch.length;
         if (onProgress) onProgress(done, uniq.length);
-    }
+    };
+
+    // Up to 3 batches at a time.
+    const queue = [...batches];
+    const errors = [];
+    const worker = async () => {
+        while (queue.length) {
+            const b = queue.shift();
+            // eslint-disable-next-line no-await-in-loop
+            await runBatch(b).catch((e) => errors.push(e));
+        }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (errors.length && !out.size) throw errors[0];
     return out;
 }
 
