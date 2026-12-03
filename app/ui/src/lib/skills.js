@@ -6,6 +6,23 @@ const str = (v, max = 600) => (v == null ? '' : String(v).replace(/\s+/g, ' ').t
 const list = (v, max = 8) => (Array.isArray(v) ? v.map((x) => str(x)).filter(Boolean).slice(0, max) : []);
 
 export const SKILLS = {
+    // Translation of ES text (plan, phase and task names and descriptions).
+    translate: {
+        version: 1,
+        maxChars: 16000,
+        instruction:
+            'Translate the text of every item in DATA for SOC analysts. Keep product names, field names, IDs, host names, user names, commands, SPL and URLs unchanged. Keep line breaks. Return every item with the same id.',
+        shape: '{"items": [{"id": "same id as in DATA", "text": "translation"}]}',
+        validate(o, data) {
+            const ids = new Set(((data && data.items) || []).map((x) => x.id));
+            const items = (Array.isArray(o.items) ? o.items : [])
+                .filter((x) => x && ids.has(String(x.id)) && typeof x.text === 'string' && x.text.trim())
+                .map((x) => ({ id: String(x.id), text: x.text.trim().slice(0, 8000) }));
+            if (!items.length) throw new Error('empty translation');
+            return { items };
+        },
+    },
+
     // G0: what the response plan is for.
     rp_summary: {
         version: 1,

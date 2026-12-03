@@ -362,8 +362,14 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                 )}
                 {rp.description ? (
                     <>
-                        <Muted>{tx('RP の説明（原文）')}</Muted>
+                        <Muted>{rp.orig_description ? tx('RP の説明（AI 翻訳）') : tx('RP の説明（原文）')}</Muted>
                         <RichText text={rp.description} />
+                        {rp.orig_description && (
+                            <details style={{ marginTop: 4 }}>
+                                <summary style={{ cursor: 'pointer', fontSize: 12 }}>{tx('原文を表示')}</summary>
+                                <RichText text={rp.orig_description} />
+                            </details>
+                        )}
                     </>
                 ) : (
                     <Muted>{tx('この RP には説明がありません。RP リンターで目的を設定できます（ステップ 4）。')}</Muted>

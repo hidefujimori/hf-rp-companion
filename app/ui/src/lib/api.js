@@ -130,6 +130,12 @@ export async function kvQuery(collection, query) {
     });
 }
 
+/** Insert or replace many records at once (each needs _key). */
+export async function kvBatchSave(collection, records) {
+    if (!records.length) return null;
+    return restPostJSON(`${kvPath(collection)}/batch_save`, records, { ns: { owner: 'nobody', app: APP } });
+}
+
 export async function kvUpsert(collection, key, record) {
     const existing = await kvGet(collection, key);
     const ns = { owner: 'nobody', app: APP };

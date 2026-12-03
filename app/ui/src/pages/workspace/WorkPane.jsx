@@ -216,6 +216,7 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
     if (!task) return <Message type="success">{tx('すべてのタスクが完了しています。')}</Message>;
     const m = task.meta || {};
     const steps = Array.isArray(m.steps) && m.steps.length ? m.steps : stepsFromDescription(task.description);
+    const origSteps = !(Array.isArray(m.steps) && m.steps.length) && task.orig_description ? stepsFromDescription(task.orig_description) : null;
     const criteria = Array.isArray(m.completion_criteria) ? m.completion_criteria : [];
     const checked = new Set((record && record.criteria_checked) || []);
     const sug = task.suggestions || {};
@@ -239,6 +240,14 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                 {m.condition ? '◇ ' : ''}
                 {task.name}
             </h2>
+            {task.orig_name && (
+                <div style={{ marginTop: -4, marginBottom: 4 }}>
+                    <Muted>
+                        {tx('原文：')}
+                        {task.orig_name}
+                    </Muted>
+                </div>
+            )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Chip tone={statusTone(task.status)}>{STATUS_LABEL[task.status] || task.status}</Chip>
                 {task.is_note_required && <Chip tone="warn">{tx('記録必須')}</Chip>}
@@ -271,6 +280,19 @@ function NextAction({ inv, plan, task, isNext, onPrev, onNext, canEditMeta, onMe
                 </ol>
             ) : (
                 <Muted>{tx('手順は登録されていません。')}</Muted>
+            )}
+            {origSteps && origSteps.length > 0 && (
+                <details style={{ marginTop: 4 }}>
+                    <summary style={{ cursor: 'pointer', fontSize: 12 }}>{tx('原文を表示')}</summary>
+                    <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6 }}>
+                        {origSteps.map((x, i) => (
+                            // eslint-disable-next-line react/no-array-index-key
+                            <li key={i}>
+                                <RichText text={x} />
+                            </li>
+                        ))}
+                    </ol>
+                </details>
             )}
 
             {criteria.length > 0 && (

@@ -1,4 +1,7 @@
 import { loadTriage } from '../../lib/context';
+import { appSettings } from '../../lib/ai';
+import { translateTexts, planTexts, needsTranslation } from '../../lib/translate';
+import Switch from '@splunk/react-ui/Switch';
 import { tx, DATE_LOCALE, ensureLocale } from '../../lib/i18n';
 import { LangBar } from '../../components/LangSwitch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -153,6 +156,30 @@ function useTierChips() {
     return t;
 }
 
+// Header control: translate the plan's text into the UI language, or show the original.
+function TranslateControl({ state, shown, hasMap, always, onTranslate, onOriginal, onAlways }) {
+    if (state.phase === 'loading') {
+        return (
+            <Muted>
+                <WaitSpinner /> {tx('翻訳中 {0}/{1}', [state.done || 0, state.total || 0])}
+            </Muted>
+        );
+    }
+    return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {shown ? (
+                <Button appearance="secondary" label={tx('原文を表示')} onClick={onOriginal} />
+            ) : (
+                <Button appearance="secondary" label={hasMap ? tx('翻訳を表示') : tx('翻訳')} onClick={onTranslate} />
+            )}
+            <Switch value="always" selected={always} onClick={() => onAlways(!always)} appearance="toggle" size="small">
+                {tx('常に翻訳')}
+            </Switch>
+            {state.phase === 'error' && <span style={{ color: '#c62828' }}>{tx('翻訳できませんでした：{0}', [state.error])}</span>}
+        </span>
+    );
+}
+
 function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const [inv, setInv] = useState(null);
     const [error, setError] = useState(null);
@@ -215,7 +242,41 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         loadPlanMeta(templateId).then(setPlanMeta);
     }, [templateId]);
 
-    const plan = useMemo(() => (inv && rp ? buildPlan(inv, rp, meta) : null), [inv, rp, meta]);
+    // Translation of ES text into the UI language (button, or always per user/app setting).
+    const [trMode, setTrMode] = useState(null);
+    useEffect(() => {
+        if (prefs && prefs.translate_mode) setTrMode(prefs.translate_mode);
+        else appSettings().then((s) => setTrMode(s.translate_default || 'button'));
+    }, [prefs && prefs.translate_mode]); // eslint-disable-line react-hooks/exhaustive-deps
+    const [trMap, setTrMap] = useState(null);
+    const [trShow, setTrShow] = useState(false);
+    const [trState, setTrState] = useState({ phase: 'idle' });
+    const trTexts = useMemo(() => (rp ? planTexts(rp).filter(needsTranslation) : []), [rp]);
+    const trKey = rp ? `${rp.template_id}:${rp.version}:${trTexts.length}` : '';
+    const runTranslate = useCallback(() => {
+        if (!rp) return;
+        setTrState({ phase: 'loading', done: 0, total: trTexts.length });
+        translateTexts(planTexts(rp), {
+            scope: { investigation_guid: inv.investigation_guid },
+            onProgress: (done, total) => setTrState({ phase: 'loading', done, total }),
+        })
+            .then((m) => {
+                setTrMap(m);
+                setTrShow(true);
+                setTrState({ phase: 'done' });
+            })
+            .catch((e) => setTrState({ phase: 'error', error: e.message || String(e) }));
+    }, [trKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const trAuto = useRef('');
+    useEffect(() => {
+        if (trMode === 'always' && tiers && tiers.ai && trTexts.length && trAuto.current !== trKey) {
+            trAuto.current = trKey;
+            runTranslate();
+        }
+    }, [trMode, tiers, trKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const setAlways = (on) => onPrefs({ ...prefs, translate_mode: on ? 'always' : 'button' });
+
+    const plan = useMemo(() => (inv && rp ? buildPlan(inv, rp, meta, trShow ? trMap : null) : null), [inv, rp, meta, trShow, trMap]);
     const probeKey = plan && plan.tasks[0] ? `${inv.investigation_guid}:${plan.rp.id}` : null;
     useEffect(() => {
         if (!probeKey) return;
@@ -332,6 +393,17 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 <Chip tone="done">Core</Chip>
                 <Chip tone={tiers && tiers.ai ? 'done' : undefined}>AI{tiers && !tiers.ai ? tx('（なし）') : ''}</Chip>
                 <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? tx('（なし）') : ''}</Chip>
+                {tiers && tiers.ai && trMode !== 'off' && trTexts.length > 0 && (
+                    <TranslateControl
+                        state={trState}
+                        shown={trShow}
+                        hasMap={!!trMap}
+                        always={trMode === 'always'}
+                        onTranslate={() => (trMap ? setTrShow(true) : runTranslate())}
+                        onOriginal={() => setTrShow(false)}
+                        onAlways={setAlways}
+                    />
+                )}
                 <Muted>{updatedAt ? tx('更新 {0}', [updatedAt.toLocaleTimeString(DATE_LOCALE)]) : ''}</Muted>
                 <Button appearance="subtle" label={tx('再読み込み')} onClick={refresh} />
                 {tiers && tiers.soar && <Button appearance="secondary" label={tx('Playbook を実行…')} onClick={() => setAutoOpen(!autoOpen)} />}

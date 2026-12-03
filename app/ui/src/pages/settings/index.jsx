@@ -187,10 +187,10 @@ function SettingsPage() {
                 <ControlGroup label={tx('運用指摘の最小件数')} help={tx('リンターの運用指摘（O-01〜O-03）に必要な適用実績の件数')} labelWidth={220}>
                     <NumberInput value={Number(settings.op_lint_min_samples)} min={1} onChange={set('op_lint_min_samples')} disabled={!canWrite} />
                 </ControlGroup>
-                <ControlGroup label={tx('翻訳の既定')} help={tx('ユーザーごとの設定がない場合の動作（翻訳は AI 機能として P4 で提供）')} labelWidth={220}>
+                <ControlGroup label={tx('翻訳の既定')} help={tx('RP・タスクの名前と説明を表示言語へ AI で翻訳します。各ユーザーはワークスペースのヘッダーで変更できます（ここはその既定）')} labelWidth={220}>
                     <Select value={settings.translate_default} onChange={set('translate_default')} disabled={!canWrite}>
                         <Select.Option label={tx('ボタンで翻訳')} value="button" />
-                        <Select.Option label={tx('常に日本語に翻訳')} value="always" />
+                        <Select.Option label={tx('常に翻訳')} value="always" />
                         <Select.Option label={tx('使わない')} value="off" />
                     </Select>
                 </ControlGroup>

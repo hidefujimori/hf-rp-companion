@@ -11,10 +11,26 @@ export const recordKey = (guid, rpId, taskId) => `${guid}:${rpId}:${taskId}`;
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
-export function buildPlan(inv, rp, metaByTask) {
-    const phases = [...(rp.phases || [])].sort(byOrder).map((ph, pi) => {
+// `tr` (optional Map original -> translation) swaps in translated names and descriptions;
+// the originals stay in orig_name / orig_description.
+function translated(obj, tr) {
+    if (!tr) return obj;
+    const o = { ...obj };
+    ['name', 'description'].forEach((k) => {
+        if (obj[k] && tr.has(obj[k])) {
+            o[`orig_${k}`] = obj[k];
+            o[k] = tr.get(obj[k]);
+        }
+    });
+    return o;
+}
+
+export function buildPlan(inv, rpIn, metaByTask, tr) {
+    const rp = translated(rpIn, tr);
+    const phases = [...(rp.phases || [])].sort(byOrder).map((phIn, pi) => {
+        const ph = translated(phIn, tr);
         const tasks = [...(ph.tasks || [])].sort(byOrder).map((t) => ({
-            ...t,
+            ...translated(t, tr),
             phaseId: ph.id,
             phaseName: ph.name,
             phaseIndex: pi,
@@ -141,7 +157,8 @@ export async function saveRecord(guid, rpId, taskId, data) {
     return rec;
 }
 
-const PREF_DEFAULTS = { sections: { about: true, timeline: true, phase: true }, record_width: 520, translate_mode: 'button' };
+// translate_mode: unset = follow the app default (Settings), or 'button' / 'always' / 'off'.
+const PREF_DEFAULTS = { sections: { about: true, timeline: true, phase: true }, record_width: 520 };
 export async function loadPrefs() {
     const p = await kvGet('rpc_user_prefs', currentUser).catch(() => null);
     return { ...PREF_DEFAULTS, ...(p || {}), sections: { ...PREF_DEFAULTS.sections, ...((p && p.sections) || {}) } };

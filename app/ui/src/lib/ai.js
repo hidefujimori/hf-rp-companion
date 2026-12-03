@@ -16,17 +16,18 @@ const splStr = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 const LANG_NAME = { ja: 'Japanese', en: 'English' };
 
 let settingsPromise = null;
-/** AITK connection name from the app settings (blank = AITK default). */
-export function aiConnection() {
-    if (!settingsPromise) {
-        settingsPromise = kvGet('rpc_settings', 'global')
-            .then((s) => String((s && s.ai_connection) || '').replace(/"/g, ''))
-            .catch(() => '');
-    }
+/** App settings (rpc_settings/global), {} when missing or unreadable. */
+export function appSettings() {
+    if (!settingsPromise) settingsPromise = kvGet('rpc_settings', 'global').then((s) => s || {}).catch(() => ({}));
     return settingsPromise;
 }
+/** AITK connection name from the app settings (blank = AITK default). */
+export async function aiConnection() {
+    const s = await appSettings();
+    return String(s.ai_connection || '').replace(/"/g, '');
+}
 
-async function sha256(text) {
+export async function sha256(text) {
     if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
         const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
         return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
