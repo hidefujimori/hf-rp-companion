@@ -56,4 +56,6 @@ stay in ES.
 | SOAR actions show "SOAR を実行する権限がありません" | The user needs the ES SOAR integration role (for example `es_soar_integration`) |
 | Manager dashboard is empty | Widen the time range; investigations are included when they were updated in the selected period. Open the RP linter once as an RP maintainer to store task counts |
 | AI features fail with `Error in 'ai' command: 'messages'` | Known issue with AI Toolkit connections that use Gemini (AI Toolkit 6.1.0). Choose another connection (for example OpenAI) under **AITK connection name** in Settings / Diagnostics and use **Test connection**. A blank name uses AI Toolkit's default connection |
+| AI features fail with `No configuration found for llm connection: <name>` | The AI Toolkit connection is private to the user who created it. Share it with the analysts' roles in AI Toolkit (Connections → permissions) |
+| AI buttons are disabled with "no permission" | The user lacks `apply_ai_commander_command`. Assign the `rpc_ai_user` role |
 | Diagnostics: `mc_history` search returns 0 | The user's role cannot search the index, or there were no updates in the last 30 days |
