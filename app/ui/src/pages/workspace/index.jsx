@@ -459,6 +459,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             onSelectTask={selectTask}
                             triage={triage}
                             aiEnabled={aiEnabled}
+                            records={records}
                         />
                     </div>
                     <WorkPane

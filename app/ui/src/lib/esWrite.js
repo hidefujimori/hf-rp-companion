@@ -39,6 +39,11 @@ export async function listTaskNotes(ref) {
     return (r && (r.items || r)) || [];
 }
 
+/** Note on the investigation itself (public API, same as the ES Notes tab). */
+export async function addInvestigationNote(guid, { title, content }) {
+    return restPostJSON(`public/v2/investigations/${guid}/notes`, { title, content }, { ns: MC_NS });
+}
+
 export async function addTaskNote(ref, { title, content }) {
     return restPostJSON(notesPath(ref.guid, ref.rpId, ref.phaseId, ref.taskId), { title, content }, { ns: MC_NS });
 }

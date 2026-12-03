@@ -83,6 +83,49 @@ export function nextActionData(inv, plan, triage) {
     };
 }
 
+/** G6: report draft data. history items are described by `describe` (UI helper). */
+export function reportData(inv, plan, records, history, triage, describe) {
+    const iso = (t) => (t ? new Date(Number(t) * 1000).toISOString().replace('T', ' ').slice(0, 16) : '');
+    const done = plan.tasks.filter((t) => t.status === 'Ended').length;
+    return {
+        investigation: { ...invContext(inv), disposition: inv.disposition_name || inv.disposition || '', owner: inv.assignee || inv.owner || '', created: iso(inv.create_time) },
+        response_plan: clip(plan.rp.name, 200),
+        progress: `${done}/${plan.tasks.length}`,
+        tasks: plan.tasks
+            .filter((t) => t.status !== 'Pending' || (records && records[t.id]))
+            .map((t) => ({ phase: t.phaseName, name: clip(t.name, 160), status: t.status, owner: t.owner || '', started: iso(t.start_time), ended: iso(t.end_time) })),
+        records: plan.tasks
+            .filter((t) => records && records[t.id] && (records[t.id].memo || Object.keys(records[t.id].values || {}).length))
+            .map((t) => {
+                const r = records[t.id];
+                const labels = new Map(((t.meta && t.meta.record_fields) || []).map((f) => [f.key, f.label]));
+                return {
+                    task: clip(t.name, 160),
+                    values: Object.fromEntries(Object.entries(r.values || {}).filter(([, v]) => String(v).trim()).map(([k, v]) => [labels.get(k) || k, clip(v, 300)])),
+                    memo: clip(r.memo, 1500),
+                };
+            }),
+        history: (history || []).slice(0, 40).map((h) => ({ time: iso(h._time), event: clip(describe(h), 200) })),
+        triage: triageContext(triage),
+    };
+}
+
+/** Markdown text of a report draft (for copy and for the investigation note). */
+export function reportMarkdown(r, heading) {
+    const sec = (title, items) => (items && items.length ? `\n### ${title}\n${items.map((x) => `- ${x}`).join('\n')}\n` : '');
+    return [
+        `## ${r.title || heading.report}`,
+        '',
+        r.summary,
+        r.timeline.length ? `\n### ${heading.timeline}\n${r.timeline.map((x) => `- ${x.time ? `${x.time} ` : ''}${x.event}`).join('\n')}\n` : '',
+        sec(heading.actions, r.actions_taken),
+        r.status ? `\n### ${heading.status}\n${r.status}\n` : '',
+        sec(heading.open, r.open_items),
+        sec(heading.next, r.next_steps),
+        `\n_${heading.footer}_`,
+    ].join('\n');
+}
+
 // --- second_opinion_triage (read only; absent app or no results -> []) -------------
 const TRIAGE_FIELDS = [
     'rule_title',

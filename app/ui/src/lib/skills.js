@@ -74,6 +74,31 @@ export const SKILLS = {
         },
     },
 
+    // G6: handoff / report draft, based only on the records in DATA.
+    report_draft: {
+        version: 1,
+        maxChars: 20000,
+        instruction:
+            'You help SOC analysts write an incident handoff report for a SOC manager. Use only the records in DATA (investigation, task states, analyst records, history, triage). Do not add facts that are not in DATA; when something is unknown, say so. Be concise and factual. Times must come from DATA.',
+        shape: '{"title": "short title", "summary": "3 to 5 sentences", "timeline": [{"time": "from DATA", "event": "short"}], "actions_taken": ["..."], "status": "one or two sentences", "open_items": ["..."], "next_steps": ["..."]}',
+        validate(o) {
+            const r = {
+                title: str(o.title, 200),
+                summary: str(o.summary, 2000),
+                timeline: (Array.isArray(o.timeline) ? o.timeline : [])
+                    .map((x) => ({ time: str(x && x.time, 40), event: str(x && x.event, 300) }))
+                    .filter((x) => x.event)
+                    .slice(0, 20),
+                actions_taken: list(o.actions_taken, 15),
+                status: str(o.status, 600),
+                open_items: list(o.open_items, 10),
+                next_steps: list(o.next_steps, 8),
+            };
+            if (!r.summary) throw new Error('empty report');
+            return r;
+        },
+    },
+
     // G2: which task(s) to work on next, with reasons. Only tasks that exist and are not done.
     next_action: {
         version: 1,

@@ -1,7 +1,8 @@
-import { tx, LANG } from '../../lib/i18n';
+import { tx, txc, LANG } from '../../lib/i18n';
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AiPanel, { AiList } from '../../components/AiPanel';
-import { rpSummaryData } from '../../lib/context';
+import { rpSummaryData, reportData, reportMarkdown } from '../../lib/context';
+import { addInvestigationNote } from '../../lib/esWrite';
 import styled, { css } from 'styled-components';
 import { variables } from '@splunk/themes';
 import Button from '@splunk/react-ui/Button';
@@ -298,7 +299,72 @@ function TriageList({ rows }) {
     );
 }
 
-export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled }) {
+/* ---------------- G6: report draft ---------------- */
+const REPORT_HEADINGS = () => ({
+    report: tx('対応報告（ドラフト）'),
+    timeline: txc('report', '経過'),
+    actions: tx('実施した対応'),
+    status: tx('現在の状況'),
+    open: tx('未完了の事項'),
+    next: tx('次のステップ'),
+    footer: tx('RP Companion の AI が記録をもとに作成したドラフトです。内容を確認してください。'),
+});
+
+function ReportView({ r, inv }) {
+    const md = useMemo(() => reportMarkdown(r, REPORT_HEADINGS()), [r]);
+    const [msg, setMsg] = useState(null);
+    const [confirm, setConfirm] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const h = REPORT_HEADINGS();
+    const copy = () => {
+        const done = () => setMsg({ ok: true, text: tx('Markdown をコピーしました。') });
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(done, () => setMsg({ ok: false, text: tx('コピーできませんでした。') }));
+        else setMsg({ ok: false, text: tx('コピーできませんでした。') });
+    };
+    const save = async () => {
+        setBusy(true);
+        try {
+            await addInvestigationNote(inv.investigation_guid, { title: r.title || h.report, content: md });
+            setMsg({ ok: true, text: tx('Investigation のノートとして ES に保存しました。') });
+        } catch (e) {
+            setMsg({ ok: false, text: tx('ES に保存できませんでした：{0}', [e.message]) });
+        }
+        setBusy(false);
+        setConfirm(false);
+    };
+    const L = ({ title, items }) => <AiList title={title} items={items} />;
+    return (
+        <div>
+            <strong>{r.title}</strong>
+            <div style={{ marginTop: 4 }}>{r.summary}</div>
+            <L title={h.timeline} items={r.timeline.map((x) => `${x.time ? `${x.time}  ` : ''}${x.event}`)} />
+            <L title={h.actions} items={r.actions_taken} />
+            {r.status && (
+                <div style={{ marginTop: 6 }}>
+                    <strong style={{ fontSize: 12 }}>{h.status}</strong>
+                    <div>{r.status}</div>
+                </div>
+            )}
+            <L title={h.open} items={r.open_items} />
+            <L title={h.next} items={r.next_steps} />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                <Button appearance="secondary" label={tx('Markdown をコピー')} onClick={copy} />
+                {confirm ? (
+                    <>
+                        <Muted>{tx('この内容を Investigation のノートとして ES に保存します。')}</Muted>
+                        <Button appearance="primary" label={tx('保存する')} onClick={save} disabled={busy} />
+                        <Button appearance="subtle" label={tx('やめる')} onClick={() => setConfirm(false)} />
+                    </>
+                ) : (
+                    <Button appearance="secondary" label={tx('Investigation のノートに保存…')} onClick={() => setConfirm(true)} />
+                )}
+                {msg && <span style={{ color: msg.ok ? '#2e7d32' : '#c62828' }}>{msg.text}</span>}
+            </div>
+        </div>
+    );
+}
+
+export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled, records }) {
     const sec = prefs.sections;
     const toggle = (k) => onPrefs({ ...prefs, sections: { ...sec, [k]: !sec[k] } });
     const rp = plan.rp;
@@ -308,6 +374,8 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
     const curPhase = plan.phases.find((p) => p.id === plan.currentPhaseId);
     const elapsed = Date.now() / 1000 - Number(inv.create_time || 0);
     const summaryData = useMemo(() => rpSummaryData(plan), [plan]);
+    const [reportOpen, setReportOpen] = useState(false);
+    const repData = useMemo(() => (reportOpen ? reportData(inv, plan, records, history, triage, describeHistory) : null), [reportOpen, inv, plan, records, history, triage]);
     const triageOpen = sec.triage !== false;
 
     const rowRef = useRef(null);
@@ -411,9 +479,29 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                 open={sec.timeline}
                 onToggle={() => toggle('timeline')}
                 summary={latest ? tx('最新：{0} {1}', [fmtTime(latest._time), describeHistory(latest)]) : tx('履歴なし')}
-                right={<Button appearance="subtle" label={tx('報告書ドラフト（P4）')} disabled />}
+                right={
+                    <Button
+                        appearance="subtle"
+                        label={reportOpen ? tx('報告書ドラフトを閉じる') : tx('報告書ドラフト')}
+                        onClick={() => {
+                            setReportOpen(!reportOpen);
+                            if (!sec.timeline) toggle('timeline');
+                        }}
+                    />
+                }
             >
                 <Timeline items={history} />
+                {reportOpen && repData && (
+                    <AiPanel
+                        skill="report_draft"
+                        data={repData}
+                        enabled={aiEnabled}
+                        scope={{ investigation_guid: inv.investigation_guid }}
+                        label={tx('AI で報告書ドラフトを作成')}
+                        intro={tx('Investigation の情報、タスクの状態、記録、履歴、トリアージ結果を AI に送り、引き継ぎ用の報告書ドラフトを作成します。')}
+                        render={(r) => <ReportView r={r} inv={inv} />}
+                    />
+                )}
             </Section>
 
             <Section
