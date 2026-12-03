@@ -402,7 +402,7 @@ export default {
   "{0}（{1}）": "{0} ({1})",
   "（{0}）": " ({0})",
   "AI 機能を使うには AI Toolkit の LLM 接続が必要です（設定／診断で確認できます）。": "AI features need an AI Toolkit LLM connection (see Settings / Diagnostics).",
-  "AI に問い合わせています…（10〜30 秒ほどかかります）": "Asking the AI… (takes about 10–30 seconds)",
+  "AI に問い合わせています…（20〜40 秒ほどかかります）": "Asking the AI… (takes about 20–40 seconds)",
   "AI の応答を取得できませんでした：{0}": "Could not get an AI response: {0}",
   "もう一度": "Try again",
   "AI 生成（参考情報）": "AI-generated (for reference)",
@@ -451,4 +451,5 @@ export default {
   "記録項目がないタスクでは使えません": "Not available for tasks without record fields",
   "先にメモを書いてください": "Write a memo first",
   "AI の提案を反映しました。内容を確認して保存してください。": "Applied the AI suggestion. Check the values and save.",
+  "{0} 秒": "{0}s",
 };

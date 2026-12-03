@@ -1,7 +1,7 @@
 // A box that runs one AI skill on demand and shows the answer with its basis.
 // - Nothing is sent until the user presses the button (a cached answer is shown if present).
 // - The footer says it is AI-generated and lets the user see exactly what was sent.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
 import Button from '@splunk/react-ui/Button';
@@ -26,6 +26,10 @@ const Foot = styled.div`
     font-size: 12px;
     color: ${variables.contentColorMuted};
 `;
+const Muted = styled.span`
+    color: ${variables.contentColorMuted};
+    font-size: 12px;
+`;
 const Pre = styled.pre`
     max-height: 220px;
     overflow: auto;
@@ -48,9 +52,21 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
     const [state, setState] = useState({ phase: 'idle' });
     const [showSent, setShowSent] = useState(false);
     const dataKey = JSON.stringify(data);
+    // A request in flight is not thrown away when the data changes meanwhile (e.g. polling,
+    // translation or triage arriving); its answer is shown when it comes back.
+    const loadingRef = useRef(false);
+    const [elapsed, setElapsed] = useState(0);
+    useEffect(() => {
+        if (state.phase !== 'loading') return undefined;
+        const t0 = Date.now();
+        setElapsed(0);
+        const id = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000);
+        return () => clearInterval(id);
+    }, [state.phase]);
 
     useEffect(() => {
         let alive = true;
+        if (loadingRef.current) return undefined;
         setState({ phase: 'idle' });
         setShowSent(false);
         if (enabled === false || !data) return undefined;
@@ -61,10 +77,14 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
     }, [skill, dataKey, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const run = (force) => {
+        loadingRef.current = true;
         setState({ phase: 'loading' });
         runSkill(skill, data, { force, scope })
             .then((r) => setState({ phase: 'done', ...r }))
-            .catch((e) => setState({ phase: 'error', error: e.message || String(e) }));
+            .catch((e) => setState({ phase: 'error', error: e.message || String(e) }))
+            .finally(() => {
+                loadingRef.current = false;
+            });
     };
 
     if (enabled === false) {
@@ -86,7 +106,7 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
     if (state.phase === 'loading') {
         return (
             <Box>
-                <WaitSpinner /> {tx('AI に問い合わせています…（10〜30 秒ほどかかります）')}
+                <WaitSpinner /> {tx('AI に問い合わせています…（20〜40 秒ほどかかります）')} <Muted>{tx('{0} 秒', [elapsed])}</Muted>
             </Box>
         );
     }
