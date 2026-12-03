@@ -151,7 +151,7 @@ export const mc = {
         ),
     investigations: (params) => restGet('public/v2/investigations', { ns: MC_NS, params }),
     history: (guid, params) => restGet(`public/v2/investigations/${guid}/history`, { ns: MC_NS, params }),
-    notes: (guid) => restGet(`public/v2/investigations/${guid}/notes`, { ns: MC_NS }),
+    notes: (guid, params = {}) => restGet(`public/v2/investigations/${guid}/notes`, { ns: MC_NS, params: { limit: 100, sort: 'create_time:-1', ...params } }),
     taskNotes: (guid, rp, phase, task) =>
         restGet(`public/v2/investigations/${guid}/responseplans/${rp}/phase/${phase}/tasks/${task}/notes`, {
             ns: MC_NS,

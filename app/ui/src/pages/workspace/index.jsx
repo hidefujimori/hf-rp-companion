@@ -215,6 +215,17 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         if (!invGuid) return;
         loadTriage(invGuid).then(setTriage).catch(() => setTriage([]));
     }, [invGuid]);
+    // ES notes on the investigation (Notes tab in ES), including task notes; newest first.
+    const [invNotes, setInvNotes] = useState(null);
+    const reloadNotes = useCallback(() => {
+        if (!invGuid) return;
+        mc.notes(invGuid)
+            .then((r) => setInvNotes((r && r.items) || []))
+            .catch(() => setInvNotes([]));
+    }, [invGuid]);
+    useEffect(() => {
+        reloadNotes();
+    }, [reloadNotes, updatedAt && Math.floor(updatedAt.getTime() / 120000)]); // eslint-disable-line react-hooks/exhaustive-deps
     const templateRef = useRef(null);
 
     const refresh = useCallback(async () => {
@@ -465,6 +476,8 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             triage={triage}
                             aiEnabled={aiEnabled}
                             records={records}
+                            invNotes={invNotes}
+                            onNotesChanged={reloadNotes}
                         />
                     </div>
                     <WorkPane

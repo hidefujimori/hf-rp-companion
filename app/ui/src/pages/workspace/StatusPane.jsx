@@ -310,7 +310,7 @@ const REPORT_HEADINGS = () => ({
     footer: tx('RP Companion の AI が記録をもとに作成したドラフトです。内容を確認してください。'),
 });
 
-function ReportView({ r, inv }) {
+function ReportView({ r, inv, onSaved }) {
     const md = useMemo(() => reportMarkdown(r, REPORT_HEADINGS()), [r]);
     const [msg, setMsg] = useState(null);
     const [confirm, setConfirm] = useState(false);
@@ -326,6 +326,7 @@ function ReportView({ r, inv }) {
         try {
             await addInvestigationNote(inv.investigation_guid, { title: r.title || h.report, content: md });
             setMsg({ ok: true, text: tx('Investigation のノートとして ES に保存しました。') });
+            if (onSaved) onSaved();
         } catch (e) {
             setMsg({ ok: false, text: tx('ES に保存できませんでした：{0}', [e.message]) });
         }
@@ -364,7 +365,70 @@ function ReportView({ r, inv }) {
     );
 }
 
-export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled, records }) {
+/* ---------------- ES notes on the investigation ---------------- */
+// The public API stores the title as the first line of the content (title comes back empty).
+function noteHead(n) {
+    const content = String(n.content || '');
+    const first = content.split('\n')[0].replace(/^#+\s*/, '').trim();
+    return { title: n.title || first || tx('（無題）'), body: n.title ? content : content.split('\n').slice(1).join('\n').trim() };
+}
+
+function NotesList({ notes, onSelectTask }) {
+    const [open, setOpen] = useState(() => new Set());
+    const [all, setAll] = useState(false);
+    if (notes == null) return <Muted>{tx('読み込み中…')}</Muted>;
+    if (!notes.length) return <Muted>{tx('ES のノートはまだありません。')}</Muted>;
+    const shown = all ? notes : notes.slice(0, 10);
+    const toggle = (id) => setOpen((s) => {
+        const n = new Set(s);
+        if (n.has(id)) n.delete(id);
+        else n.add(id);
+        return n;
+    });
+    return (
+        <div>
+            {shown.map((n) => {
+                const h = noteHead(n);
+                const a = n.author || {};
+                const task = n.source_type === 'Task' && n.response_plan_info && n.response_plan_info.response_task;
+                const isOpen = open.has(n.id);
+                return (
+                    <div key={n.id} style={{ padding: '6px 0', borderBottom: '1px solid rgba(127,127,127,.2)' }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                            <button
+                                type="button"
+                                onClick={() => toggle(n.id)}
+                                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600, color: 'inherit', textAlign: 'left' }}
+                                aria-expanded={isOpen}
+                            >
+                                {isOpen ? '▾ ' : '▸ '}
+                                {h.title}
+                            </button>
+                            <Muted>
+                                {a.realname || a.username || ''} · {fmtTime(n.create_time)}
+                            </Muted>
+                            {task ? (
+                                <Button appearance="pill" label={tx('タスク：{0}', [task.name])} onClick={() => onSelectTask && onSelectTask(task.id)} />
+                            ) : (
+                                <Chip>{tx('Investigation')}</Chip>
+                            )}
+                        </div>
+                        {isOpen && h.body && (
+                            <div style={{ marginTop: 4, paddingLeft: 14 }}>
+                                <RichText text={h.body} />
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+            {notes.length > 10 && (
+                <Button appearance="subtle" label={all ? tx('最新 10 件だけ表示') : tx('すべて表示（{0} 件）', [notes.length])} onClick={() => setAll(!all)} />
+            )}
+        </div>
+    );
+}
+
+export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled, records, invNotes, onNotesChanged }) {
     const sec = prefs.sections;
     const toggle = (k) => onPrefs({ ...prefs, sections: { ...sec, [k]: !sec[k] } });
     const rp = plan.rp;
@@ -499,9 +563,23 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                         scope={{ investigation_guid: inv.investigation_guid }}
                         label={tx('AI で報告書ドラフトを作成')}
                         intro={tx('Investigation の情報、タスクの状態、記録、履歴、トリアージ結果を AI に送り、引き継ぎ用の報告書ドラフトを作成します。')}
-                        render={(r) => <ReportView r={r} inv={inv} />}
+                        render={(r) => <ReportView r={r} inv={inv} onSaved={onNotesChanged} />}
                     />
                 )}
+            </Section>
+
+            <Section
+                title={tx('ES のノート')}
+                open={sec.notes !== false}
+                onToggle={() => onPrefs({ ...prefs, sections: { ...sec, notes: sec.notes === false } })}
+                summary={
+                    invNotes && invNotes.length
+                        ? tx('{0} 件 · 最新：{1} {2}', [invNotes.length, fmtTime(invNotes[0].create_time), noteHead(invNotes[0]).title])
+                        : tx('なし')
+                }
+                right={<Button appearance="subtle" label={tx('再読み込み')} onClick={onNotesChanged} />}
+            >
+                <NotesList notes={invNotes} onSelectTask={onSelectTask} />
             </Section>
 
             <Section

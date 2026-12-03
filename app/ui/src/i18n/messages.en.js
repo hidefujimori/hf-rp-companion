@@ -473,4 +473,11 @@ export default {
   "権限がありません（AI Toolkit の apply_ai_commander_command が必要。rpc_ai_user ロールで付与できます）。AI 機能以外は利用できます": "No permission (AI Toolkit's apply_ai_commander_command is required; the rpc_ai_user role grants it). Everything except AI features is available",
   "（権限なし）": " (no permission)",
   "AI を使う権限がありません。管理者に rpc_ai_user ロール（AI Toolkit の apply_ai_commander_command）の付与を依頼してください。": "You do not have permission to use AI. Ask an administrator for the rpc_ai_user role (AI Toolkit's apply_ai_commander_command).",
+  "ES のノートはまだありません。": "No ES notes yet.",
+  "タスク：{0}": "Task: {0}",
+  "Investigation": "Investigation",
+  "最新 10 件だけ表示": "Show latest 10 only",
+  "すべて表示（{0} 件）": "Show all ({0})",
+  "ES のノート": "ES notes",
+  "{0} 件 · 最新：{1} {2}": "{0} · latest: {1} {2}",
 };
