@@ -57,6 +57,23 @@ export const SKILLS = {
         },
     },
 
+    // G3: fill the task's record fields from the analyst's free-text memo.
+    record_fields: {
+        version: 1,
+        maxChars: 12000,
+        instruction:
+            'You help SOC analysts fill in a record form. From the memo in DATA, extract a value for each field in DATA.fields. Use only what the memo states; never invent values. Leave a field as an empty string when the memo does not state it. Keep host names, user names, IDs, hashes, IP addresses and ticket numbers exactly as written. For datetime fields use the format YYYY-MM-DD HH:MM, only when the memo gives a date and time.',
+        shape: '{"values": {"field key": "value or empty string"}, "note": "optional one sentence about anything unclear"}',
+        validate(o, data) {
+            const keys = new Set(((data && data.fields) || []).map((f) => f.key));
+            const values = {};
+            Object.entries((o && o.values) || {}).forEach(([k, v]) => {
+                if (keys.has(k) && v != null && String(v).trim()) values[k] = String(v).trim().slice(0, 500);
+            });
+            return { values, note: str(o && o.note) };
+        },
+    },
+
     // G2: which task(s) to work on next, with reasons. Only tasks that exist and are not done.
     next_action: {
         version: 1,

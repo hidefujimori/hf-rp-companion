@@ -1,6 +1,7 @@
 import { tx, DATE_LOCALE } from '../../lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AiPanel, { AiList } from '../../components/AiPanel';
+import { runSkill } from '../../lib/ai';
 import { taskGuideData, nextActionData } from '../../lib/context';
 import styled from 'styled-components';
 import { variables } from '@splunk/themes';
@@ -365,7 +366,68 @@ function fieldWidth(type) {
     return type === 'text' ? '100%' : 'calc(50% - 6px)';
 }
 
-function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
+// G3: proposal from the AI to fill record fields from the memo. Nothing changes until the
+// user applies it, and applying only fills the form (saving is still the user's action).
+function StructureProposal({ fields, values, proposal, onApply, onClose }) {
+    const rows = fields.filter((f) => proposal.values[f.key] && proposal.values[f.key] !== (values[f.key] || ''));
+    const [pick, setPick] = useState(() => new Set(rows.filter((f) => !String(values[f.key] || '').trim()).map((f) => f.key)));
+    if (!rows.length) {
+        return (
+            <Message type="info">
+                {tx('メモから新しく埋められる項目は見つかりませんでした。')}
+                {proposal.note ? ` ${proposal.note}` : ''} <Button appearance="subtle" label={tx('閉じる')} onClick={onClose} />
+            </Message>
+        );
+    }
+    const toggle = (k) => setPick((s) => {
+        const n = new Set(s);
+        if (n.has(k)) n.delete(k);
+        else n.add(k);
+        return n;
+    });
+    return (
+        <div style={{ border: '1px solid rgba(124,92,214,.6)', borderRadius: 4, padding: 8, marginTop: 8 }}>
+            <strong style={{ fontSize: 12 }}>{tx('AI の提案（メモから項目を抽出）')}</strong>
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4, fontSize: 13 }}>
+                <thead>
+                    <tr>
+                        <th style={{ width: 28 }} />
+                        <th style={{ textAlign: 'left' }}>{tx('項目')}</th>
+                        <th style={{ textAlign: 'left' }}>{tx('現在')}</th>
+                        <th style={{ textAlign: 'left' }}>{tx('提案')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map((f) => (
+                        <tr key={f.key}>
+                            <td>
+                                <input type="checkbox" checked={pick.has(f.key)} onChange={() => toggle(f.key)} aria-label={f.label} />
+                            </td>
+                            <td>{f.label}</td>
+                            <td>
+                                <Muted>{values[f.key] || '—'}</Muted>
+                            </td>
+                            <td>{proposal.values[f.key]}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {proposal.note && <div style={{ marginTop: 4 }}>{proposal.note}</div>}
+            <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button
+                    appearance="primary"
+                    label={tx('選んだ項目を反映')}
+                    disabled={!pick.size}
+                    onClick={() => onApply(Object.fromEntries([...pick].map((k) => [k, proposal.values[k]])))}
+                />
+                <Button appearance="subtle" label={tx('閉じる')} onClick={onClose} />
+                <Muted>{tx('AI 生成（参考情報）。反映後に内容を確認してから保存してください。')}</Muted>
+            </div>
+        </div>
+    );
+}
+
+function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes, aiEnabled, invGuid }) {
     const m = (task && task.meta) || {};
     const fields = Array.isArray(m.record_fields) ? m.record_fields : [];
     const [values, setValues] = useState({});
@@ -379,7 +441,22 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
         setMemo((record && record.memo) || '');
     }, [task && task.id, recStamp]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => setMsg(null), [task && task.id]);
+    const [ai, setAi] = useState({ phase: 'idle' });
+    useEffect(() => setAi({ phase: 'idle' }), [task && task.id]);
     if (!task) return null;
+
+    const structure = () => {
+        setAi({ phase: 'loading' });
+        const data = {
+            task: task.orig_name || task.name,
+            fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, required: !!f.required })),
+            memo,
+            current_values: values,
+        };
+        runSkill('record_fields', data, { force: true, scope: { investigation_guid: invGuid, task_id: task.id } })
+            .then((r) => setAi({ phase: 'done', proposal: r.result }))
+            .catch((e) => setAi({ phase: 'error', error: e.message || String(e) }));
+    };
     const missing = fields.filter((f) => f.required && !String(values[f.key] || '').trim());
 
     const save = async () => {
@@ -438,12 +515,33 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes }) {
                 <Muted>{tx('メモ')}</Muted>
                 <TextArea rowsMin={5} rowsMax={16} value={memo} onChange={(e, { value }) => setMemo(value)} />
             </div>
+            {ai.phase === 'done' && (
+                <StructureProposal
+                    key={task.id}
+                    fields={fields}
+                    values={values}
+                    proposal={ai.proposal}
+                    onApply={(v) => {
+                        setValues((cur) => ({ ...cur, ...v }));
+                        setAi({ phase: 'idle' });
+                        setMsg({ type: 'info', text: tx('AI の提案を反映しました。内容を確認して保存してください。') });
+                    }}
+                    onClose={() => setAi({ phase: 'idle' })}
+                />
+            )}
+            {ai.phase === 'error' && <Message type="error">{tx('AI の応答を取得できませんでした：{0}', [ai.error])}</Message>}
             {task.is_note_required && missing.length > 0 && (
                 <Message type="warning">{tx('記録必須のタスクです。未入力：')}{missing.map((f) => f.label).join(tx('、'))}</Message>
             )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
                 <Button appearance="primary" label={tx('保存')} onClick={save} disabled={busy} />
-                <Button appearance="secondary" label={tx('AIで項目に整理（P4）')} disabled />
+                <Button
+                    appearance="secondary"
+                    label={ai.phase === 'loading' ? tx('AI が整理中…') : tx('AI で項目に整理')}
+                    onClick={structure}
+                    disabled={!aiEnabled || !fields.length || !memo.trim() || ai.phase === 'loading'}
+                    title={!fields.length ? tx('記録項目がないタスクでは使えません') : !memo.trim() ? tx('先にメモを書いてください') : ''}
+                />
                 <Button
                     appearance="secondary"
                     label={tx('ES のタスクノートに保存')}
@@ -575,7 +673,7 @@ export default function WorkPane(props) {
                     onKeyDown={onKey}
                 />}
                 <div style={stacked ? { marginTop: 16, borderTop: '1px solid rgba(127,127,127,.3)', paddingTop: 12 } : { flex: `0 0 ${width}px`, minWidth: MIN_RECORD, paddingLeft: 8 }}>
-                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} onSaveToES={props.onSaveRecordToES} canWrite={props.canWrite} notes={props.notes} />
+                    <RecordPanel task={props.task} record={props.record} onSave={props.onSaveRecord} onSaveToES={props.onSaveRecordToES} canWrite={props.canWrite} notes={props.notes} aiEnabled={props.aiEnabled} invGuid={props.inv.investigation_guid} />
                 </div>
             </Split>
         </Card>
