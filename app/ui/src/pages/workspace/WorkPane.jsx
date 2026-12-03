@@ -539,7 +539,7 @@ function RecordPanel({ task, record, onSave, onSaveToES, canWrite, notes, aiEnab
                     appearance="secondary"
                     label={ai.phase === 'loading' ? tx('AI が整理中…') : tx('AI で項目に整理')}
                     onClick={structure}
-                    disabled={!aiEnabled || !fields.length || !memo.trim() || ai.phase === 'loading'}
+                    disabled={aiEnabled !== true || !fields.length || !memo.trim() || ai.phase === 'loading'}
                     title={!fields.length ? tx('記録項目がないタスクでは使えません') : !memo.trim() ? tx('先にメモを書いてください') : ''}
                 />
                 <Button

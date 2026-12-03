@@ -180,6 +180,17 @@ export async function checkPermissions() {
         detail: api.ok ? tx('Response Plan テンプレート {0} 件', [api.value.total ?? '?']) : api.error,
     });
 
+    // AI Toolkit's `| ai` needs the capability apply_ai_commander_command (e.g. via the rpc_ai_user role).
+    const aiCap = (c.capabilities || []).includes('apply_ai_commander_command');
+    rows.push({
+        id: 'aiRun',
+        name: tx('AI の実行（| ai）'),
+        status: aiCap ? 'ok' : 'warn',
+        detail: aiCap
+            ? tx('実行できます')
+            : tx('権限がありません（AI Toolkit の apply_ai_commander_command が必要。rpc_ai_user ロールで付与できます）。AI 機能以外は利用できます'),
+    });
+
     const soarRun = await safe(() => restGet('v1/soar/build_action', { ns: MC_NS }));
     rows.push({
         id: 'soarRun',

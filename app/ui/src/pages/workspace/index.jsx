@@ -151,7 +151,11 @@ function useTierChips() {
             restGet('v1/soar/build_action', { ns: { owner: 'nobody', app: 'missioncontrol' } })
                 .then(() => true)
                 .catch((e) => (e.status === 403 ? false : null)),
-        ]).then(([ai, soar, soarRun]) => setT({ ai, soar, soarRun }));
+            // `| ai` needs AI Toolkit's capability apply_ai_commander_command.
+            restGet('authentication/current-context')
+                .then((v) => ((v.entry[0].content.capabilities || []).includes('apply_ai_commander_command')))
+                .catch(() => null),
+        ]).then(([ai, soar, soarRun, aiCap]) => setT({ ai, soar, soarRun, aiRun: ai && aiCap !== false, aiNoPerm: ai && aiCap === false }));
     }, []);
     return t;
 }
@@ -202,7 +206,8 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         return () => window.removeEventListener('keydown', onKey);
     }, [flowOpen]);
     const tiers = useTierChips();
-    const aiEnabled = tiers ? !!tiers.ai : null;
+    // true | false (AI Toolkit missing) | 'noperm' (no permission to run | ai) | null (checking)
+    const aiEnabled = tiers ? (tiers.aiNoPerm ? 'noperm' : !!tiers.aiRun) : null;
     // second_opinion_triage results for this investigation's findings ([] when absent).
     const [triage, setTriage] = useState([]);
     const invGuid = inv && inv.investigation_guid;
@@ -269,7 +274,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     }, [trKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const trAuto = useRef('');
     useEffect(() => {
-        if (trMode === 'always' && tiers && tiers.ai && trTexts.length && trAuto.current !== trKey) {
+        if (trMode === 'always' && tiers && tiers.aiRun && trTexts.length && trAuto.current !== trKey) {
             trAuto.current = trKey;
             runTranslate();
         }
@@ -391,9 +396,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                 <Muted>{tx('担当')} {inv.owner || '—'}</Muted>
                 <span style={{ flex: 1 }} />
                 <Chip tone="done">Core</Chip>
-                <Chip tone={tiers && tiers.ai ? 'done' : undefined}>AI{tiers && !tiers.ai ? tx('（なし）') : ''}</Chip>
+                <Chip tone={tiers && tiers.aiRun ? 'done' : undefined}>AI{tiers && !tiers.ai ? tx('（なし）') : tiers && tiers.aiNoPerm ? tx('（権限なし）') : ''}</Chip>
                 <Chip tone={tiers && tiers.soar ? 'done' : undefined}>SOAR{tiers && !tiers.soar ? tx('（なし）') : ''}</Chip>
-                {tiers && tiers.ai && trMode !== 'off' && trTexts.length > 0 && (
+                {tiers && tiers.aiRun && trMode !== 'off' && trTexts.length > 0 && (
                     <TranslateControl
                         state={trState}
                         shown={trShow}

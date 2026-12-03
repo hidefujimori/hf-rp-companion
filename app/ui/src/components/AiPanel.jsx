@@ -69,7 +69,7 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
         if (loadingRef.current) return undefined;
         setState({ phase: 'idle' });
         setShowSent(false);
-        if (enabled === false || !data) return undefined;
+        if (enabled !== true || !data) return undefined;
         cachedSkill(skill, data).then((r) => alive && r && setState({ phase: 'done', ...r }));
         return () => {
             alive = false;
@@ -87,11 +87,15 @@ export default function AiPanel({ skill, data, label, enabled, scope, render, in
             });
     };
 
-    if (enabled === false) {
+    if (enabled === false || enabled === 'noperm') {
         return (
             <Box>
                 <Button appearance="secondary" label={label} disabled />
-                <Foot>{tx('AI 機能を使うには AI Toolkit の LLM 接続が必要です（設定／診断で確認できます）。')}</Foot>
+                <Foot>
+                    {enabled === 'noperm'
+                        ? tx('AI を使う権限がありません。管理者に rpc_ai_user ロール（AI Toolkit の apply_ai_commander_command）の付与を依頼してください。')
+                        : tx('AI 機能を使うには AI Toolkit の LLM 接続が必要です（設定／診断で確認できます）。')}
+                </Foot>
             </Box>
         );
     }

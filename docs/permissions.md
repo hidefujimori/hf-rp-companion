@@ -11,6 +11,7 @@ from the app either.
 | `rpc_user` | `user` | Use the workspace, write own records and preferences |
 | `rpc_rp_admin` | `rpc_user` | Maintain task metadata, decide linter findings, set plan purpose |
 | `rpc_admin` | `rpc_rp_admin` | Change app settings (`rpc_settings`) |
+| `rpc_ai_user` | `rpc_user` | Use the AI features: grants AI Toolkit's `apply_ai_commander_command`, which the `| ai` command requires. Needs the AI Toolkit installed |
 
 `admin` and `sc_admin` have the same rights as `rpc_admin`.
 
@@ -22,7 +23,7 @@ from the app either.
 | `rpc_user_prefs` | all | all |
 | `rpc_task_meta`, `rpc_plan_meta`, `rpc_lint_findings` | all | `rpc_rp_admin`, `rpc_admin`, `admin`, `sc_admin` |
 | `rpc_settings` | all | `rpc_admin`, `admin`, `sc_admin` |
-| `rpc_text_cache`, `rpc_ai_results` (AI, planned) | all | all |
+| `rpc_text_cache` (translations), `rpc_ai_results` (AI answers) | all | all |
 
 ## What each feature needs
 
@@ -36,6 +37,9 @@ from the app either.
 | Manager dashboard | Search access to `mc_history` (and ES `reviewstatuses_lookup`) |
 | RP linter (view) | Read access to response plan templates |
 | RP linter (decide) | `rpc_rp_admin` (or `rpc_admin`, `admin`, `sc_admin`) |
+| AI features (summary, task guide, next task, translation, record fields, report draft) | AI Toolkit with a working LLM connection **and** the capability `apply_ai_commander_command` (role `rpc_ai_user`, or AI Toolkit's `mltk_admin`). Without it the `| ai` command fails with "User does not have permission to use `ai` command" and the app disables the AI buttons |
+| Second Opinion Triage panel | Read access to `mc_findings_lookup` and `jev_triage_latest` (an analyst with `ess_analyst` can read both) |
 
 Verified on the development environment: an analyst with `ess_analyst` + `user` can operate tasks
-and add notes; SOAR runs returned 403 until the SOAR integration role is granted.
+and add notes; SOAR runs returned 403 until the SOAR integration role is granted. The same analyst could read
+the triage results and write the app's AI cache, but `| ai` was refused until `apply_ai_commander_command` was granted.

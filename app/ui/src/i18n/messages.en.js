@@ -469,4 +469,8 @@ export default {
   "AI で報告書ドラフトを作成": "Draft a report with AI",
   "Investigation の情報、タスクの状態、記録、履歴、トリアージ結果を AI に送り、引き継ぎ用の報告書ドラフトを作成します。": "Sends the investigation details, task states, records, history and triage results to the AI to draft a handoff report.",
   "report|経過": "Timeline",
+  "AI の実行（| ai）": "AI runs (| ai)",
+  "権限がありません（AI Toolkit の apply_ai_commander_command が必要。rpc_ai_user ロールで付与できます）。AI 機能以外は利用できます": "No permission (AI Toolkit's apply_ai_commander_command is required; the rpc_ai_user role grants it). Everything except AI features is available",
+  "（権限なし）": " (no permission)",
+  "AI を使う権限がありません。管理者に rpc_ai_user ロール（AI Toolkit の apply_ai_commander_command）の付与を依頼してください。": "You do not have permission to use AI. Ask an administrator for the rpc_ai_user role (AI Toolkit's apply_ai_commander_command).",
 };
