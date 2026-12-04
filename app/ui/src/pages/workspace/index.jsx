@@ -65,25 +65,85 @@ const setQuery = (params) => {
 };
 
 /* ---------------- My investigations (entry point when no ID is given) ---------------- */
+// Filters are remembered in this browser.
+const LIST_FILTER_KEY = 'rpc_list_filters';
+const LIST_DEFAULTS = { owner: 'mine', state: 'open', rp: 'any', urgency: 'any', q: '' };
+const loadFilters = () => {
+    try {
+        return { ...LIST_DEFAULTS, ...JSON.parse(window.localStorage.getItem(LIST_FILTER_KEY) || '{}'), q: '' };
+    } catch (e) {
+        return { ...LIST_DEFAULTS };
+    }
+};
+const isClosed = (r) => /closed|resolved/i.test(String(r.status_name || '')) || String(r.status) === '5';
+const URGENCIES = ['critical', 'high', 'medium', 'low', 'informational'];
+
 function InvestigationList({ onOpen }) {
-    const [rows, setRows] = useState(null);
-    const [mine, setMine] = useState(true);
+    const [all, setAll] = useState(null);
+    const [f, setF] = useState(loadFilters);
     const [error, setError] = useState(null);
     const [id, setId] = useState('');
+    const mine = f.owner === 'mine';
+    const setFilter = (k) => (e, { value }) =>
+        setF((cur) => {
+            const n = { ...cur, [k]: value };
+            try {
+                const { q, ...keep } = n; // eslint-disable-line no-unused-vars
+                window.localStorage.setItem(LIST_FILTER_KEY, JSON.stringify(keep));
+            } catch (err) {
+                // storage unavailable: keep for this page only
+            }
+            return n;
+        });
     useEffect(() => {
-        setRows(null);
-        mc.investigations({ limit: 100, sort: 'update_time:desc', ...(mine ? { owner: currentUser } : {}) })
-            .then((r) => setRows((Array.isArray(r) ? r : r.items || []).filter((x) => x.is_investigation !== false)))
+        setAll(null);
+        mc.investigations({ limit: 200, sort: 'update_time:desc', ...(mine ? { owner: currentUser } : {}) })
+            .then((r) => setAll((Array.isArray(r) ? r : r.items || []).filter((x) => x.is_investigation !== false)))
             .catch((e) => setError(e.message));
     }, [mine]);
+    const rows = useMemo(() => {
+        if (!all) return null;
+        const q = f.q.trim().toLowerCase();
+        return all.filter((r) => {
+            if (f.state === 'open' && isClosed(r)) return false;
+            if (f.state === 'closed' && !isClosed(r)) return false;
+            const hasRp = (r.response_plans || []).length > 0;
+            if (f.rp === 'applied' && !hasRp) return false;
+            if (f.rp === 'none' && hasRp) return false;
+            if (f.urgency !== 'any' && String(r.urgency || '').toLowerCase() !== f.urgency) return false;
+            if (q && !`${r.investigation_id} ${r.name}`.toLowerCase().includes(q)) return false;
+            return true;
+        });
+    }, [all, f]);
 
     return (
         <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0 12px' }}>
-                <Select value={mine ? 'mine' : 'all'} onChange={(e, { value }) => setMine(value === 'mine')}>
+                <Select value={f.owner} onChange={setFilter('owner')} aria-label={tx('担当')}>
                     <Select.Option label={tx('自分の担当')} value="mine" />
-                    <Select.Option label={tx('すべて（最新 100 件）')} value="all" />
+                    <Select.Option label={tx('全員（最新 200 件）')} value="all" />
                 </Select>
+                <Select value={f.state} onChange={setFilter('state')} aria-label={tx('状態')}>
+                    <Select.Option label={tx('未クローズ')} value="open" />
+                    <Select.Option label={tx('クローズ済み')} value="closed" />
+                    <Select.Option label={tx('すべての状態')} value="all" />
+                </Select>
+                <Select value={f.rp} onChange={setFilter('rp')} aria-label="Response Plan">
+                    <Select.Option label={tx('RP：すべて')} value="any" />
+                    <Select.Option label={tx('RP 適用済み')} value="applied" />
+                    <Select.Option label={tx('RP 未適用')} value="none" />
+                </Select>
+                <Select value={f.urgency} onChange={setFilter('urgency')} aria-label="Urgency">
+                    <Select.Option label={tx('Urgency：すべて')} value="any" />
+                    {URGENCIES.map((u) => (
+                        <Select.Option key={u} label={u} value={u} />
+                    ))}
+                </Select>
+                <div style={{ width: 200 }}>
+                    <Text value={f.q} placeholder={tx('ID・名前で絞り込み')} onChange={setFilter('q')} />
+                </div>
+                {rows && all && <Muted>{tx('{0} / {1} 件', [rows.length, all.length])}</Muted>}
+                <span style={{ flex: 1 }} />
                 <div style={{ width: 220 }}>
                     <Text value={id} placeholder={tx('ES-00006 で直接開く')} onChange={(e, { value }) => setId(value)} />
                 </div>
