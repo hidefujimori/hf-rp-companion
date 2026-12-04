@@ -38,6 +38,19 @@
 - **AI features (optional)**: an administrator chooses the AI Toolkit connection under
   **AITK connection name** in Settings / Diagnostics, runs **Test connection**, and saves.
 
+## Optional: add RP Companion to the ES menu
+
+ES does not let apps add items to the investigation "…" menus (they are fixed), and workflow
+actions appear only on findings. To reach RP Companion directly from ES, an ES administrator can
+add it to the ES navigation:
+
+1. In ES, open **Configure → General → Navigation**.
+2. Add a **link** with the label `RP Companion` and the URL `/app/rp_companion/workspace`
+   (it opens the list of the user's investigations; `?investigation=ES-00006` opens one directly).
+3. Save. The change is stored in ES's own navigation settings, so it survives RP Companion upgrades.
+
+RP Companion cannot add this itself: an app may not change another app's navigation.
+
 ## Upgrade
 
 Install the new package with **Upgrade app**. App data in the KV store (`rpc_*` collections) is kept.
