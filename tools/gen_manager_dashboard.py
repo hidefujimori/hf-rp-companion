@@ -10,8 +10,9 @@ Q = {
  "ds_progress": """`rpc_investigations`
 | where is_closed=0
 | join type=left max=1 investigation_guid [ search `rpc_task_state(2)` | stats sum(eval(if(status="Ended",1,0))) as done sum(eval(if(status="Started",1,0))) as active sum(stalled) as stalled by investigation_guid ]
-| eval rp_plan_id=mvindex(rp_plan_id, 0)
 | lookup rpc_plan_meta_lookup plan_id as rp_plan_id OUTPUT plan_name task_count lint_grade
+| eval task_total=coalesce(tonumber(mvindex(task_count, 0)), 0)+coalesce(tonumber(mvindex(task_count, 1)), 0)+coalesce(tonumber(mvindex(task_count, 2)), 0)+coalesce(tonumber(mvindex(task_count, 3)), 0)+coalesce(tonumber(mvindex(task_count, 4)), 0)+coalesce(tonumber(mvindex(task_count, 5)), 0)
+| eval task_count=if(task_total>0, task_total, null()), plan_name=mvjoin(plan_name, " / "), lint_grade=mvjoin(lint_grade, " / ")
 | fillnull value=0 done active stalled
 | eval progress=if(rp_count>0 AND task_count>0, round(done/task_count*100, 0)."%", "—"), rp=if(rp_count>0, coalesce(plan_name, "（不明）"), "未適用"), tasks=if(rp_count>0, done."/".coalesce(task_count, "?"), "—"), urgency_rank=case(urgency="critical",1,urgency="high",2,urgency="medium",3,urgency="low",4,true(),5), updated=strftime(updated, "%m/%d %H:%M")
 | sort urgency_rank, - stalled, investigation_id

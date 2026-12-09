@@ -327,6 +327,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
     const rp = useMemo(() => normalizeRp(rawRp), [rawRp]);
     // All plans of the investigation (several can be applied): progress per plan and in total.
     const rpSummaries = useMemo(() => summarizePlans(inv && inv.response_plans, decodeText), [inv]);
+    const allPlans = useMemo(() => (inv ? (inv.response_plans || []).map(normalizeRp) : []), [inv]);
     const selectRp = (i) => {
         setRpIndex(i);
         setSelectedTaskId(null);
@@ -579,6 +580,13 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                         triage={triage}
                         aiEnabled={aiEnabled}
                         onSelectTask={selectTask}
+                        allPlans={allPlans}
+                        rpIndex={rpIndex}
+                        onSelectAnyTask={(i, id) => {
+                            setRpIndex(i);
+                            setSelectedTaskId(id);
+                            setSelectedPhaseId(undefined);
+                        }}
                     />
                 </>
             )}

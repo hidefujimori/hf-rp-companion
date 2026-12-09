@@ -59,15 +59,38 @@ export function taskGuideData(inv, plan, task, triage) {
 }
 
 /** G2: all tasks with their state, to recommend what to do next. */
-export function nextActionData(inv, plan, triage) {
+// With several plans, task ids are "<plan index>:<task id>" (copied plans share task ids)
+// and every task names its plan; the selected plan carries the app metadata.
+export function nextActionData(inv, plan, triage, allPlans, selected) {
     const cur = plan.phases.find((p) => p.id === plan.currentPhaseId);
+    const multi = (allPlans || []).length > 1;
+    const others = [];
+    if (multi) {
+        allPlans.forEach((rp, pi) => {
+            if (pi === selected || !rp) return;
+            (rp.phases || []).forEach((ph) =>
+                (ph.tasks || []).forEach((t) =>
+                    others.push({
+                        id: `${pi}:${t.id}`,
+                        response_plan: clip(rp.name, 160),
+                        phase: ph.name,
+                        name: clip(t.name, 160),
+                        status: t.status || 'Pending',
+                        owner: t.owner || '',
+                    }),
+                ),
+            );
+        });
+    }
     return {
         investigation: invContext(inv),
         current_phase: cur ? cur.name : '',
+        ...(multi ? { selected_response_plan: clip(plan.rp.name, 160) } : {}),
         tasks: plan.tasks.map((t, i) => {
             const m = t.meta || {};
             return {
-                id: t.id,
+                id: multi ? `${selected}:${t.id}` : t.id,
+                ...(multi ? { response_plan: clip(plan.rp.name, 160) } : {}),
                 order: i + 1,
                 phase: t.phaseName,
                 name: clip(t.name, 160),
@@ -78,7 +101,7 @@ export function nextActionData(inv, plan, triage) {
                 depends_on: Array.isArray(m.depends_on) ? m.depends_on : [],
                 parallel_group: m.parallel_group || '',
             };
-        }),
+        }).concat(others),
         triage: triageContext(triage),
     };
 }

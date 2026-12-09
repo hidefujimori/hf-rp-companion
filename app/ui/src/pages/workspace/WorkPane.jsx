@@ -180,9 +180,23 @@ function TaskGuide({ inv, plan, task, triage, aiEnabled }) {
 }
 
 // G2: AI recommendation of what to work on next (only open tasks; the user decides).
-function NextAdvice({ inv, plan, triage, aiEnabled, onSelectTask }) {
-    const data = useMemo(() => nextActionData(inv, plan, triage), [inv, plan, triage]);
-    const byId = useMemo(() => new Map(plan.tasks.map((t) => [t.id, t])), [plan]);
+function NextAdvice({ inv, plan, triage, aiEnabled, onSelectTask, allPlans, rpIndex, onSelectAnyTask }) {
+    const data = useMemo(() => nextActionData(inv, plan, triage, allPlans, rpIndex), [inv, plan, triage, allPlans, rpIndex]);
+    // id -> { phaseName, name, status, rpName, open() }
+    const byId = useMemo(() => {
+        const m = new Map();
+        data.tasks.forEach((t) => {
+            const [pi, tid] = String(t.id).includes(':') ? String(t.id).split(':') : [null, t.id];
+            m.set(t.id, {
+                phaseName: t.phase,
+                name: t.name,
+                status: t.status,
+                rpName: t.response_plan,
+                open: () => (pi == null || Number(pi) === rpIndex ? onSelectTask(tid) : onSelectAnyTask(Number(pi), tid)),
+            });
+        });
+        return m;
+    }, [data, rpIndex, onSelectTask, onSelectAnyTask]);
     return (
         <AiPanel
             skill="next_action"
@@ -198,7 +212,11 @@ function NextAdvice({ inv, plan, triage, aiEnabled, onSelectTask }) {
                             const t = byId.get(x.task_id);
                             return (
                                 <li key={x.task_id}>
-                                    <Button appearance="pill" label={`${t.phaseName} / ${t.name}`} onClick={() => onSelectTask(t.id)} />{' '}
+                                    <Button
+                                        appearance="pill"
+                                        label={`${t.rpName && allPlans && allPlans.length > 1 ? `${t.rpName} / ` : ''}${t.phaseName} / ${t.name}`}
+                                        onClick={t.open}
+                                    />{' '}
                                     <Muted>{STATUS_LABEL[t.status] || t.status}</Muted> — {x.reason}
                                 </li>
                             );
@@ -659,7 +677,7 @@ export default function WorkPane(props) {
     return (
         <Card style={{ marginTop: 12, padding: 12 }}>
             <ContextBanner {...props} />
-            <NextAdvice inv={props.inv} plan={props.plan} triage={props.triage} aiEnabled={props.aiEnabled} onSelectTask={props.onSelectTask} />
+            <NextAdvice inv={props.inv} plan={props.plan} triage={props.triage} aiEnabled={props.aiEnabled} onSelectTask={props.onSelectTask} allPlans={props.allPlans} rpIndex={props.rpIndex} onSelectAnyTask={props.onSelectAnyTask} />
             <Split ref={wrapRef} style={stacked ? { flexDirection: 'column' } : undefined}>
                 <div style={{ flex: 1, minWidth: stacked ? 0 : MIN_ACTION, paddingRight: stacked ? 0 : 8 }}>
                     <NextAction {...props} />
