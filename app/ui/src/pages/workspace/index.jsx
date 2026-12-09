@@ -100,8 +100,19 @@ function InvestigationList({ onOpen }) {
         });
     useEffect(() => {
         setAll(null);
-        mc.investigations({ limit: 200, sort: 'update_time:desc', ...(mine ? { owner: currentUser } : {}) })
-            .then((r) => setAll((Array.isArray(r) ? r : r.items || []).filter((x) => x.is_investigation !== false)))
+        // The API returns at most 100 per request: read up to two pages (latest 200).
+        const base = { limit: 100, sort: 'update_time:desc', ...(mine ? { owner: currentUser } : {}) };
+        const items = (r) => (Array.isArray(r) ? r : (r && r.items) || []);
+        mc.investigations(base)
+            .then(async (r) => {
+                let list = items(r);
+                if (list.length === 100) {
+                    const more = await mc.investigations({ ...base, offset: 100 }).catch(() => null);
+                    const seen = new Set(list.map((x) => x.investigation_guid));
+                    if (more) list = list.concat(items(more).filter((x) => !seen.has(x.investigation_guid)));
+                }
+                setAll(list.filter((x) => x.is_investigation !== false));
+            })
             .catch((e) => setError(e.message));
     }, [mine]);
     const rows = useMemo(() => {
