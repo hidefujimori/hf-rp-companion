@@ -470,17 +470,6 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
     const allTotal = multi ? rpSummaries.reduce((n, p) => n + p.total, 0) : 0;
     return (
         <div>
-            {multi && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    <strong>{tx('Response Plan {0} 件の合計', [rpSummaries.length])}</strong>
-                    <div style={{ flex: '0 0 200px' }}>
-                        <ProgressBar done={allDone} total={allTotal} />
-                    </div>
-                    <span>{tx('{0}/{1} 完了', [allDone, allTotal])}</span>
-                    <Muted>{tx('経過')} {fmtDuration(elapsed)}</Muted>
-                </div>
-            )}
-            <RpTabs plans={rpSummaries} selected={rpIndex} onSelect={onSelectRp} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: 16 }}>{rp.name}</strong>
                 <Muted>
@@ -601,9 +590,19 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
                 title={tx('フェーズと進捗')}
                 open={sec.phase}
                 onToggle={() => toggle('phase')}
-                summary={curPhase ? tx('現在：{0}（{1}/{2}）', [curPhase.name, curPhase.done, curPhase.total]) : ''}
+                summary={`${multi ? `${rp.name} · ` : ''}${curPhase ? tx('現在：{0}（{1}/{2}）', [curPhase.name, curPhase.done, curPhase.total]) : ''}`}
                 right={<Button appearance="subtle" label={tx('全体フロー図を開く')} onClick={onOpenFlow} />}
             >
+                {multi && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <strong>{tx('Response Plan {0} 件の合計', [rpSummaries.length])}</strong>
+                        <div style={{ flex: '0 0 200px' }}>
+                            <ProgressBar done={allDone} total={allTotal} />
+                        </div>
+                        <span>{tx('{0}/{1} 完了', [allDone, allTotal])}</span>
+                    </div>
+                )}
+                <RpTabs plans={rpSummaries} selected={rpIndex} onSelect={onSelectRp} />
                 <PhaseRow ref={rowRef} onScroll={measureJoin}>
                     {plan.phases.map((ph) => (
                         <PhaseCard
