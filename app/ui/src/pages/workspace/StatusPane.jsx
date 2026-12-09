@@ -1,6 +1,7 @@
 import { tx, txc, LANG } from '../../lib/i18n';
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AiPanel, { AiList } from '../../components/AiPanel';
+import RpTabs from '../../components/RpTabs';
 import { rpSummaryData, reportData, reportMarkdown } from '../../lib/context';
 import { addInvestigationNote } from '../../lib/esWrite';
 import styled, { css } from 'styled-components';
@@ -428,7 +429,7 @@ function NotesList({ notes, onSelectTask }) {
     );
 }
 
-export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled, records, invNotes, onNotesChanged }) {
+export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, prefs, onPrefs, selectedPhaseId, onSelectPhase, selectedTaskId, onSelectTask, triage, aiEnabled, records, invNotes, onNotesChanged, rpSummaries, rpIndex, onSelectRp }) {
     const sec = prefs.sections;
     const toggle = (k) => onPrefs({ ...prefs, sections: { ...sec, [k]: !sec[k] } });
     const rp = plan.rp;
@@ -439,7 +440,7 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
     const elapsed = Date.now() / 1000 - Number(inv.create_time || 0);
     const summaryData = useMemo(() => rpSummaryData(plan), [plan]);
     const [reportOpen, setReportOpen] = useState(false);
-    const repData = useMemo(() => (reportOpen ? reportData(inv, plan, records, history, triage, describeHistory) : null), [reportOpen, inv, plan, records, history, triage]);
+    const repData = useMemo(() => (reportOpen ? reportData(inv, plan, records, history, triage, describeHistory, rpSummaries) : null), [reportOpen, inv, plan, records, history, triage, rpSummaries]);
     const triageOpen = sec.triage !== false;
 
     const rowRef = useRef(null);
@@ -464,8 +465,22 @@ export default function StatusPane({ onOpenFlow, inv, plan, planMeta, history, p
         return () => ro.disconnect();
     }, [measureJoin, sec.phase, plan]);
 
+    const multi = rpSummaries && rpSummaries.length > 1;
+    const allDone = multi ? rpSummaries.reduce((n, p) => n + p.done, 0) : 0;
+    const allTotal = multi ? rpSummaries.reduce((n, p) => n + p.total, 0) : 0;
     return (
         <div>
+            {multi && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <strong>{tx('Response Plan {0} 件の合計', [rpSummaries.length])}</strong>
+                    <div style={{ flex: '0 0 200px' }}>
+                        <ProgressBar done={allDone} total={allTotal} />
+                    </div>
+                    <span>{tx('{0}/{1} 完了', [allDone, allTotal])}</span>
+                    <Muted>{tx('経過')} {fmtDuration(elapsed)}</Muted>
+                </div>
+            )}
+            <RpTabs plans={rpSummaries} selected={rpIndex} onSelect={onSelectRp} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: 16 }}>{rp.name}</strong>
                 <Muted>

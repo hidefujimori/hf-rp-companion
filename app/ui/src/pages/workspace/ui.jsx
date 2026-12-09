@@ -104,7 +104,7 @@ export function RichText({ text }) {
     if (!text) return null;
     const lines = String(text).split('\n');
     return (
-        <div style={{ lineHeight: 1.6 }}>
+        <div style={{ lineHeight: 1.6, overflowWrap: 'anywhere' }}>
             {lines.map((line, i) => {
                 const parts = [];
                 const re = /\[([^\]]+)\]\(([^)\s]+)\)/g;

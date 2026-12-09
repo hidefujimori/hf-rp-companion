@@ -84,13 +84,15 @@ export function nextActionData(inv, plan, triage) {
 }
 
 /** G6: report draft data. history items are described by `describe` (UI helper). */
-export function reportData(inv, plan, records, history, triage, describe) {
+export function reportData(inv, plan, records, history, triage, describe, rpSummaries) {
     const iso = (t) => (t ? new Date(Number(t) * 1000).toISOString().replace('T', ' ').slice(0, 16) : '');
     const done = plan.tasks.filter((t) => t.status === 'Ended').length;
     return {
         investigation: { ...invContext(inv), disposition: inv.disposition_name || inv.disposition || '', owner: inv.assignee || inv.owner || '', created: iso(inv.create_time) },
         response_plan: clip(plan.rp.name, 200),
         progress: `${done}/${plan.tasks.length}`,
+        // When several plans are applied, the report covers the selected plan in detail and lists the others.
+        all_response_plans: (rpSummaries || []).length > 1 ? rpSummaries.map((p) => ({ name: clip(p.name, 200), progress: `${p.done}/${p.total}` })) : undefined,
         tasks: plan.tasks
             .filter((t) => t.status !== 'Pending' || (records && records[t.id]))
             .map((t) => ({ phase: t.phaseName, name: clip(t.name, 160), status: t.status, owner: t.owner || '', started: iso(t.start_time), ended: iso(t.end_time) })),

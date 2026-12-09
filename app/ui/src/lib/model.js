@@ -11,6 +11,24 @@ export const recordKey = (guid, rpId, taskId) => `${guid}:${rpId}:${taskId}`;
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
+// Some plans (e.g. created through the API) store names and descriptions URL-encoded
+// ("Initial%20Triage"). Decode them for display; the ES data itself is not changed.
+const ENCODED = /%(?:20|0A|0D|09|2[0-9A-F]|3[A-F]|40|5B|5D|7B|7D|[C-F][0-9A-F]%[89AB][0-9A-F])/i;
+export function decodeText(s) {
+    if (typeof s !== 'string' || !ENCODED.test(s)) return s;
+    try {
+        return decodeURIComponent(s);
+    } catch (e) {
+        return s.replace(/%20/g, ' ').replace(/%0A/gi, '\n');
+    }
+}
+/** Copy of a response plan with decoded names and descriptions (plan, phases, tasks). */
+export function normalizeRp(rp) {
+    if (!rp) return rp;
+    const d = (o) => ({ ...o, name: decodeText(o.name), description: decodeText(o.description) });
+    return { ...d(rp), phases: (rp.phases || []).map((ph) => ({ ...d(ph), tasks: (ph.tasks || []).map(d) })) };
+}
+
 // `tr` (optional Map original -> translation) swaps in translated names and descriptions;
 // the originals stay in orig_name / orig_description.
 function translated(obj, tr) {

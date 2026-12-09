@@ -1,3 +1,4 @@
+import { normalizeRp } from '../model';
 // Loading templates/dictionary and saving linter decisions.
 import { restGet, kvQuery, kvUpsert, kvGet, mc, APP, currentUser } from '../api';
 import { buildDictionary, stanzasFromREST } from './dictionary';
@@ -15,7 +16,7 @@ export async function loadTemplates() {
         // eslint-disable-next-line no-await-in-loop
         const r = await mc.responsePlans({ limit: 100, skip });
         const items = (r && r.items) || [];
-        all.push(...items);
+        all.push(...items.map(normalizeRp));
         if (items.length < 100 || all.length >= (r.total || 0)) break;
         skip += 100;
     }

@@ -8,7 +8,7 @@ import Message from '@splunk/react-ui/Message';
 import Button from '@splunk/react-ui/Button';
 import WaitSpinner from '@splunk/react-ui/WaitSpinner';
 import { mc } from '../../lib/api';
-import { buildPlan, loadTaskMeta } from '../../lib/model';
+import { buildPlan, loadTaskMeta, normalizeRp } from '../../lib/model';
 import FlowPanel from '../../components/FlowPanel';
 import { Muted } from '../workspace/ui';
 
@@ -36,10 +36,10 @@ function FlowPage() {
                 if (invId) {
                     inv = await mc.investigation(invId);
                     if (!inv) throw new Error(tx('{0} が見つかりません', [invId]));
-                    rp = (inv.response_plans || [])[Number(q.get('rp') || 0)];
+                    rp = normalizeRp((inv.response_plans || [])[Number(q.get('rp') || 0)]);
                     if (!rp) throw new Error(tx('この Investigation には Response Plan が適用されていません'));
                 } else if (planId) {
-                    rp = await mc.responsePlan(planId);
+                    rp = normalizeRp(await mc.responsePlan(planId));
                 } else {
                     throw new Error(tx('URL に ?investigation=ES-xxxxx または ?plan=<RP の ID> を指定してください'));
                 }

@@ -489,4 +489,6 @@ export default {
   "Urgency：すべて": "Any urgency",
   "ID・名前で絞り込み": "Filter by ID or name",
   "{0} / {1} 件": "{0} of {1}",
+  "Response Plan の切り替え": "Switch response plan",
+  "Response Plan {0} 件の合計": "Total of {0} response plans",
 };

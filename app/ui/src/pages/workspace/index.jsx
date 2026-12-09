@@ -26,11 +26,14 @@ import {
     loadPrefs,
     savePrefs,
     fmtTime,
+    normalizeRp,
+    decodeText,
 } from '../../lib/model';
 import StatusPane from './StatusPane';
 import WorkPane from './WorkPane';
 import { Chip, Muted, ProgressBar } from './ui';
 import FlowPanel from '../../components/FlowPanel';
+import RpTabs, { summarizePlans } from '../../components/RpTabs';
 import { AutomationPanel } from './RunPanels';
 import { getTask, startTask, endTask, reopenTask, setOwner, addTaskNote, listTaskNotes, probeTaskApi, explainError } from '../../lib/esWrite';
 
@@ -181,7 +184,7 @@ function InvestigationList({ onOpen }) {
                                         ) : (
                                             <div style={{ minWidth: 160 }}>
                                                 <Muted>
-                                                    {rps.map((p) => p.name).join(', ')} · {done}/{tasks.length}
+                                                    {rps.map((p) => decodeText(p.name)).join(', ')} · {done}/{tasks.length}
                                                 </Muted>
                                                 <ProgressBar done={done} total={tasks.length} height={4} />
                                             </div>
@@ -309,7 +312,15 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
         return () => clearInterval(t);
     }, [refresh]);
 
-    const rp = inv && (inv.response_plans || [])[rpIndex];
+    const rawRp = inv && (inv.response_plans || [])[rpIndex];
+    const rp = useMemo(() => normalizeRp(rawRp), [rawRp]);
+    // All plans of the investigation (several can be applied): progress per plan and in total.
+    const rpSummaries = useMemo(() => summarizePlans(inv && inv.response_plans, decodeText), [inv]);
+    const selectRp = (i) => {
+        setRpIndex(i);
+        setSelectedTaskId(null);
+        setSelectedPhaseId(undefined);
+    };
     const templateId = rp && rp.template_id;
     useEffect(() => {
         if (!templateId || templateRef.current === templateId) return;
@@ -498,23 +509,6 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                     {tx('この Investigation には Response Plan が適用されていません。ES の Investigation 画面で RP を適用してください。')}
                 </Message>
             )}
-            {rp && (inv.response_plans || []).length > 1 && (
-                <div style={{ margin: '8px 0' }}>
-                    <Select
-                        value={String(rpIndex)}
-                        onChange={(e, { value }) => {
-                            setRpIndex(Number(value));
-                            setSelectedTaskId(null);
-                            setSelectedPhaseId(undefined);
-                        }}
-                    >
-                        {inv.response_plans.map((p, i) => (
-                            <Select.Option key={p.id} label={p.name} value={String(i)} />
-                        ))}
-                    </Select>
-                </div>
-            )}
-
             {plan && !flowOpen && (
                 <>
                     <div style={{ marginTop: 12 }}>
@@ -536,6 +530,9 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             triage={triage}
                             aiEnabled={aiEnabled}
                             records={records}
+                            rpSummaries={rpSummaries}
+                            rpIndex={rpIndex}
+                            onSelectRp={selectRp}
                             invNotes={invNotes}
                             onNotesChanged={reloadNotes}
                         />
@@ -592,6 +589,7 @@ function Investigation({ idOrGuid, prefs, onPrefs, roles, onBack }) {
                             openInNewContext
                         />
                     </div>
+                    <RpTabs plans={rpSummaries} selected={rpIndex} onSelect={selectRp} />
                     <FlowPanel plan={plan} metaByTask={meta} statusMode initialTaskId={task && task.id} onSelectTask={selectTask} />
                 </FlowView>
             )}
